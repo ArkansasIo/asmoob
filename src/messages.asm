@@ -1,0 +1,71 @@
+; =============================================================================
+;  messages.asm  -  class names, method names and message text
+; =============================================================================
+        MODULE messages
+
+; ---- class names
+N_OBJECT:   DB 'Object',0
+N_NUMBER:   DB 'Number',0
+N_STRING:   DB 'String',0
+N_CLASS:    DB 'Class',0
+N_DATABASE: DB 'Database',0
+N_RESULT:   DB 'ResultSet',0
+
+; ---- global names published at power-on
+S_DATABASE: DB 'Database',0
+S_OBJECT:   DB 'Object',0
+
+; ---- method names
+S_TOSTRING:  DB 'toString',0
+S_CLASSNAME: DB 'className',0
+S_ISA:       DB 'isA',0
+S_EQUALS:    DB 'equals',0
+S_ABS:       DB 'abs',0
+S_MAX:       DB 'max',0
+S_MIN:       DB 'min',0
+S_LENGTH:    DB 'length',0
+S_UPPER:     DB 'upper',0
+S_NEW:       DB 'new',0
+S_NAME:      DB 'name',0
+S_CONNECT:   DB 'connect',0
+S_QUERY:     DB 'query',0
+S_EXEC:      DB 'exec',0
+S_ESCAPE:    DB 'escape',0
+S_CLOSE:     DB 'close',0
+S_NEXT:      DB 'next',0
+S_GET:       DB 'get',0
+S_GETINT:    DB 'getInt',0
+
+; ---- console text
+M_BANNER:  DB 13,10,'ObjASM-8 OScript  (8080 / Altair 8800)',13,10,0
+M_PROGRAM: DB 'PROGRAM mode: running paper tape',13,10,0
+M_IMMED:   DB 'IMMEDIATE mode: type statements, end with Ctrl-D',13,10,0
+M_PROMPT:  DB '> ',0
+M_DONE:    DB 'OK',13,10,0
+M_ERROR:   DB '?ERROR in line ',0
+M_COLON:   DB ': ',0
+M_QUOTE:   DB " '",0
+
+; ---- runtime errors
+E_OOM:      DB 'out of memory',0
+E_DIV0:     DB 'division by zero',0
+E_NOMETH:   DB 'no such method',0
+E_NOOP:     DB 'operator not supported for this class',0
+E_ARGC:     DB 'wrong number of arguments',0
+E_NOTNUM:   DB 'Number expected',0
+E_NOTSTR:   DB 'String expected',0
+E_UNDEF:    DB 'undefined variable',0
+E_VARFULL:  DB 'too many variables',0
+E_BIG:      DB 'object too large for a variable',0
+E_UNTERM:   DB 'unterminated string',0
+E_BADCH:    DB 'unexpected character',0
+E_STRAY:    DB "'end' or 'else' without a block",0
+E_NAME:     DB 'variable name expected',0
+E_EXPECT:   DB 'expected',0
+E_EOL:      DB 'end of line expected',0
+E_END:      DB "missing 'end'",0
+E_ORDER:    DB 'cannot order values of different classes',0
+E_METHNAME: DB "method name expected after '.'",0
+E_TOOMANY:  DB 'too many arguments',0
+E_SYNTAX:   DB 'syntax error',0
+E_DB:       DB 'database:',0

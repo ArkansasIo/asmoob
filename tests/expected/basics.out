@@ -1,0 +1,48 @@
+
+ObjASM-8 OScript  (8080 / Altair 8800)
+PROGRAM mode: running paper tape
+--- numbers (16-bit) ---
+22
+12
+85
+3
+2
+-3
+44
+-32767
+abs: 12
+max: 17, min: 5
+--- strings ---
+Hello, ALTAIR!
+length = 6
+tab	here, quote "ok"
+--- objects ---
+Number
+String
+Class Database
+isA Number: 1
+isA Object: 1
+isA String: 0
+equals: 1
+175
+<Object>
+--- control flow ---
+1
+2
+Fizz
+4
+Buzz
+Fizz
+7
+8
+Fizz
+Buzz
+11
+Fizz
+13
+14
+FizzBuzz
+logic ok
+string compare ok
+Number 17 is not String 17
+OK
