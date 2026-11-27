@@ -21,15 +21,38 @@ T_WHILE EQU 11
 T_AND   EQU 12
 T_OR    EQU 13
 T_NOT   EQU 14
+T_ELIF  EQU 15
+T_FOR   EQU 16
+T_TO    EQU 17
+T_STEP  EQU 18
+T_DEF   EQU 19
+T_RETURN EQU 20
+T_BREAK EQU 21
+T_CONT  EQU 22
 
 ; Keywords, grouped by first letter so KWLOOK only tries the right few.
 KWINDEX:                        ; a..z -> keyword list (0 = no keyword)
-        DW KW_A, 0, 0, 0, KW_E, 0, 0, 0, KW_I, 0, 0, KW_L, 0
-        DW KW_N, KW_O, KW_P, 0, 0, 0, 0, 0, 0, KW_W, 0, 0, 0
+        DW KW_A, KW_B, KW_C, KW_D, KW_E, KW_F, 0, 0, KW_I, 0, 0, KW_L, 0
+        DW KW_N, KW_O, KW_P, 0, KW_R, KW_S, KW_T, 0, 0, KW_W, 0, 0, 0
 KW_A:   DB 'and',0,T_AND
         DB 0
+KW_B:   DB 'break',0,T_BREAK
+        DB 0
+KW_C:   DB 'continue',0,T_CONT
+        DB 0
+KW_D:   DB 'def',0,T_DEF
+        DB 0
 KW_E:   DB 'else',0,T_ELSE
+        DB 'elif',0,T_ELIF
         DB 'end',0,T_END
+        DB 0
+KW_F:   DB 'for',0,T_FOR
+        DB 0
+KW_R:   DB 'return',0,T_RETURN
+        DB 0
+KW_S:   DB 'step',0,T_STEP
+        DB 0
+KW_T:   DB 'to',0,T_TO
         DB 0
 KW_I:   DB 'if',0,T_IF
         DB 0

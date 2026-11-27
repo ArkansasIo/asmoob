@@ -3,6 +3,7 @@
  * The same 8080 board and OScript ROM, packaged as a console:
  *   - a picture chip (vdp.c) shown in a window, 256x240, 60 frames a second
  *   - a controller port: keyboard or an XInput gamepad
+ *   - a sound chip (apu.c): two square-wave channels and noise, via waveOut
  *   - a cartridge slot: an OScript game (.os) is the "cartridge"; a raw
  *     8080 image (.bin / .hex) replaces the built-in ROM
  *   - the serial terminal becomes an on-screen text layer, shown while the
@@ -26,6 +27,8 @@
 #include "rom_embed.h"
 
 #define SCALE   3
+#define AUDIO_RATE  44100
+#define AUDIO_FRAME (AUDIO_RATE / 60)           /* 735 samples per video frame */
 #define TCOLS   32
 #define TROWS   30
 
@@ -38,6 +41,7 @@ static HWND     hwnd;
 static int      running = 1;
 static int      show_terminal;          /* F1 */
 static int      halt_noted;
+static int      muted;                  /* F2 */
 static double   cpu_load;               /* share of the frame budget used */
 
 /* ------------------------------------------------------ on-screen terminal */
@@ -134,6 +138,7 @@ static void machine_reset(void) {
     tape_unmount();
     vdp_reset();
     vdp_seed((uint32_t)GetTickCount() ^ (uint32_t)(uintptr_t)&cpu);
+    apu_reset();
     term_clear();
     kq_head = kq_tail = 0;
     idle_polls = waiting_key = halt_noted = 0;
@@ -284,6 +289,19 @@ static void present(HDC dc) {
     for (int i = 0; i < 4; i++) FillRect(dc, &bars[i], black);
 }
 
+static void wav_header(FILE *f, uint32_t samples) {
+    uint32_t data = samples * 2;
+    uint8_t h[44] = { 'R','I','F','F', 0,0,0,0, 'W','A','V','E', 'f','m','t',' ',
+                      16,0,0,0, 1,0, 1,0, 0,0,0,0, 0,0,0,0, 2,0, 16,0,
+                      'd','a','t','a', 0,0,0,0 };
+    uint32_t v[4] = { 36 + data, AUDIO_RATE, AUDIO_RATE * 2, data };
+    int at[4] = { 4, 24, 28, 40 };
+    for (int i = 0; i < 4; i++)
+        for (int b = 0; b < 4; b++) h[at[i] + b] = (uint8_t)(v[i] >> (8 * b));
+    fseek(f, 0, SEEK_SET);
+    fwrite(h, 1, sizeof h, f);
+}
+
 static int save_bmp(const char *path) {
     FILE *f = fopen(path, "wb");
     if (!f) return -1;
@@ -299,6 +317,68 @@ static int save_bmp(const char *path) {
     fwrite(fb, 4, VDP_W * VDP_H, f);
     fclose(f);
     return 0;
+}
+
+/* ---------------------------------------------------------------- audio */
+#define AUDIO_BUFS  6
+static HWAVEOUT wave;
+static WAVEHDR  wave_hdr[AUDIO_BUFS];
+static int16_t  wave_buf[AUDIO_BUFS][AUDIO_FRAME];
+static FILE    *wav_out;                /* --wav: record the sound instead */
+static uint32_t wav_samples;
+
+static void audio_open(void) {
+    WAVEFORMATEX f;
+    memset(&f, 0, sizeof f);
+    f.wFormatTag = WAVE_FORMAT_PCM;
+    f.nChannels = 1;
+    f.nSamplesPerSec = AUDIO_RATE;
+    f.wBitsPerSample = 16;
+    f.nBlockAlign = 2;
+    f.nAvgBytesPerSec = AUDIO_RATE * 2;
+    if (waveOutOpen(&wave, WAVE_MAPPER, &f, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) {
+        wave = NULL;                            /* no sound device: play silently */
+        return;
+    }
+    for (int i = 0; i < AUDIO_BUFS; i++) {
+        wave_hdr[i].lpData = (LPSTR)wave_buf[i];
+        wave_hdr[i].dwBufferLength = sizeof wave_buf[i];
+        waveOutPrepareHeader(wave, &wave_hdr[i], sizeof wave_hdr[i]);
+        wave_hdr[i].dwFlags |= WHDR_DONE;       /* free to fill */
+    }
+    for (int i = 0; i < 2; i++) {               /* a little silence for slack */
+        memset(wave_buf[i], 0, sizeof wave_buf[i]);
+        wave_hdr[i].dwFlags &= ~(DWORD)WHDR_DONE;
+        waveOutWrite(wave, &wave_hdr[i], sizeof wave_hdr[i]);
+    }
+}
+
+static void audio_frame(void) {
+    if (wav_out) {
+        int16_t b[AUDIO_FRAME];
+        apu_render(b, AUDIO_FRAME, AUDIO_RATE);
+        fwrite(b, 2, AUDIO_FRAME, wav_out);
+        wav_samples += AUDIO_FRAME;
+        return;
+    }
+    if (!wave) return;
+    for (int i = 0; i < AUDIO_BUFS; i++) {
+        if (!(wave_hdr[i].dwFlags & WHDR_DONE)) continue;
+        apu_render(wave_buf[i], AUDIO_FRAME, AUDIO_RATE);
+        if (muted) memset(wave_buf[i], 0, sizeof wave_buf[i]);
+        wave_hdr[i].dwFlags &= ~(DWORD)WHDR_DONE;
+        waveOutWrite(wave, &wave_hdr[i], sizeof wave_hdr[i]);
+        return;
+    }
+    /* every buffer still queued: we are ahead of the sound card, skip one */
+}
+
+static void audio_close(void) {
+    if (!wave) return;
+    waveOutReset(wave);
+    for (int i = 0; i < AUDIO_BUFS; i++) waveOutUnprepareHeader(wave, &wave_hdr[i], sizeof wave_hdr[i]);
+    waveOutClose(wave);
+    wave = NULL;
 }
 
 /* ------------------------------------------------------------ one frame */
@@ -321,14 +401,16 @@ static void run_frame(void) {
         cpu_load = 0;
     }
     vdp_end_frame();
+    audio_frame();
+    apu_end_frame();
     compose_frame();
 }
 
 static void update_title(void) {
     char t[MAX_PATH + 80];
-    snprintf(t, sizeof t, "ObjASM-8 Console - %s - CPU %d%% of %.0f MHz",
+    snprintf(t, sizeof t, "ObjASM-8 Console - %s - CPU %d%% of %.0f MHz%s",
              cart_path[0] ? base_name(cart_path) : "no cartridge",
-             (int)(cpu_load * 100 + 0.5), cpu_mhz);
+             (int)(cpu_load * 100 + 0.5), cpu_mhz, muted ? " - muted (F2)" : "");
     SetWindowTextA(hwnd, t);
 }
 
@@ -339,6 +421,7 @@ static LRESULT CALLBACK wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp == VK_ESCAPE) { DestroyWindow(w); return 0; }
         if (wp == VK_F5) { machine_reset(); return 0; }
         if (wp == VK_F1) { show_terminal = !show_terminal; return 0; }
+        if (wp == VK_F2) { muted = !muted; update_title(); return 0; }
         if (wp == 'O' && (GetKeyState(VK_CONTROL) & 0x8000)) { open_dialog(); return 0; }
         key_pad |= key_bit(wp);
         return 0;
@@ -398,9 +481,10 @@ static void usage(void) {
         "  -c MHz          CPU clock (default 60)\n"
         "  -s byte         sense switches (hex)\n"
         "  --shot f.bmp N  run N frames, save the picture, exit\n"
-        "  --input LIST    scripted controller for --shot: frame:buttons,...\n\n"
+        "  --input LIST    scripted controller for --shot: frame:buttons,...\n"
+        "  --wav file.wav  with --shot: record the sound\n\n"
         "Keys: arrows = pad, X = A, Z = B, Enter = START, Tab = SELECT\n"
-        "F1 terminal, F5 reset, Ctrl+O open cartridge, Esc quit",
+        "F1 terminal, F2 sound on/off, F5 reset, Ctrl+O open cartridge, Esc quit",
         "ObjASM-8 Console", MB_OK | MB_ICONINFORMATION);
     exit(2);
 }
@@ -418,6 +502,9 @@ int main(int argc, char **argv) {
         } else if (!strcmp(a, "--shot") && i + 2 < argc) {
             shot = argv[++i];
             shot_frames = atoi(argv[++i]);
+        } else if (!strcmp(a, "--wav") && i + 1 < argc) {
+            wav_out = fopen(argv[++i], "wb");
+            if (wav_out) wav_header(wav_out, 0);
         } else if (!strcmp(a, "--input") && i + 1 < argc) {
             parse_script(argv[++i]);
         } else if (a[0] == '-') {
@@ -437,6 +524,7 @@ int main(int argc, char **argv) {
             run_frame();
         }
         int rc = save_bmp(shot);
+        if (wav_out) { wav_header(wav_out, wav_samples); fclose(wav_out); }
         printf("frames=%d halted=%d A=%02X cpu=%.0f%%\n", shot_frames, cpu.halted, cpu.a, cpu_load * 100);
         for (int r = 0; r < TROWS; r++) {           /* terminal text, for logs */
             int n = TCOLS;
@@ -447,6 +535,7 @@ int main(int argc, char **argv) {
     }
 
     xinput_load();
+    audio_open();
     WNDCLASSA wc;
     memset(&wc, 0, sizeof wc);
     wc.style = CS_HREDRAW | CS_VREDRAW;
@@ -493,6 +582,7 @@ int main(int argc, char **argv) {
         }
     }
     timeEndPeriod(1);
+    audio_close();
     tape_unmount();
     return 0;
 }

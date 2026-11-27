@@ -12,6 +12,7 @@ NUM_METHODS:
         DW S_MAX, M_MAX
         DW S_MIN, M_MIN
         DW S_RANDOM, M_RANDOM           ; in video.asm (uses the random port)
+        DW S_CHR, M_CHR
         DW 0
 
 ; NUM_NEW: DE = value -> HL = new Number
@@ -145,4 +146,20 @@ MINMAX: STA OPCODE              ; 2 = keep larger, 1 = keep smaller
         CMP B
         RZ                      ; self wins
         XCHG                    ; other wins (also when equal)
+        RET
+
+; n.chr() -> a one-character String with code n
+M_CHR:  XRA A
+        CALL NEED_ARGS
+        CALL NUM_VAL
+        MVI A,1
+        CALL STR_ALLOC          ; keeps DE
+        PUSH H
+        INX H
+        INX H
+        INX H
+        MOV M,E
+        INX H
+        MVI M,0
+        POP H
         RET

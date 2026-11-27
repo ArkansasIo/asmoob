@@ -30,6 +30,12 @@ VSCRX   EQU 44H
 VSCRY   EQU 45H
 PADPORT EQU 50H
 RNGPORT EQU 51H
+SNDSEL  EQU 60H                 ; sound chip: channel select
+SNDFLO  EQU 61H                 ;   frequency in Hz, low byte
+SNDFHI  EQU 62H                 ;   frequency, high byte
+SNDVOL  EQU 63H                 ;   volume 0-15
+SNDLEN  EQU 64H                 ;   length in frames (0 = until stopped); starts the note
+SNDSTAT EQU 65H                 ;   IN: channels playing (bits)  OUT: stop channels (bits)
 
 VR_MAP  EQU 1000H
 VR_ATTR EQU 1400H
@@ -68,6 +74,17 @@ PAD_METHODS:
         DW S_SELECT, M_PSELECT
         DW S_STATE, M_PSTATE
         DW 0
+
+SOUND_CLASS:
+        DW N_SOUND, OBJECT_CLASS, 2
+        DW DEF_TOSTR, DEF_OPER, DEF_OPER, DEF_CMP, DEF_TRUTHY, SND_METHODS
+SND_METHODS:
+        DW S_TONE, M_TONE
+        DW S_NOISE, M_NOISE
+        DW S_OFF, M_SOFF
+        DW S_PLAYING, M_SPLAY
+        DW 0
+CHMASK: DB 1, 2, 4
 
 ; ------------------------------------------------------------- helpers --
 ; VSEEK: HL = VRAM address.  Keeps every register except A.
@@ -466,6 +483,132 @@ M_PSTATE:
         MVI D,0
         JMP NUM_NEW
 
+; -------------------------------------------------------- Sound methods --
+; The sound chip has two square-wave channels (0, 1) and a noise channel (2).
+
+; SNDCH: A = argument number -> A = a checked channel number (0-2)
+SNDCH:  CALL ARGNUM
+        MOV A,D
+        ORA A
+        JNZ .bad
+        MOV A,E
+        CPI 3
+        RC
+.bad:   LXI H,E_CHANNEL
+        JMP ERROR
+
+; SNDPLAY: VA+3 = volume, A = length argument number -> sets volume, starts
+SNDPLAY:
+        PUSH PSW
+        LDA VA+3
+        OUT SNDVOL
+        POP PSW
+        CALL ARGNUM
+        MOV A,E
+        OUT SNDLEN
+        RET
+
+; Sound.tone(channel, frequency, frames [, volume])  frames 0 = until off
+M_TONE: PUSH H
+        LDA ARGC
+        CPI 3
+        JC ARGC_ERR
+        CPI 5
+        JNC ARGC_ERR
+        MVI A,10
+        STA VA+3
+        LDA ARGC
+        CPI 4
+        JC .vol
+        MVI A,3
+        CALL ARGNUM
+        MOV A,E
+        STA VA+3
+.vol:   XRA A
+        CALL SNDCH
+        OUT SNDSEL
+        MVI A,1
+        CALL ARGNUM
+        MOV A,E
+        OUT SNDFLO
+        MOV A,D
+        OUT SNDFHI
+        MVI A,2
+        CALL SNDPLAY
+        POP H
+        RET
+
+; Sound.noise(frames [, volume])  - channel 2
+M_NOISE:
+        PUSH H
+        LDA ARGC
+        ORA A
+        JZ ARGC_ERR
+        CPI 3
+        JNC ARGC_ERR
+        MVI A,10
+        STA VA+3
+        LDA ARGC
+        CPI 2
+        JC .vol
+        MVI A,1
+        CALL ARGNUM
+        MOV A,E
+        STA VA+3
+.vol:   MVI A,2
+        OUT SNDSEL
+        MVI A,LOW(3000)
+        OUT SNDFLO
+        MVI A,HIGH(3000)
+        OUT SNDFHI
+        XRA A
+        CALL SNDPLAY
+        POP H
+        RET
+
+; Sound.off() - all channels;  Sound.off(channel) - one channel
+M_SOFF: PUSH H
+        LDA ARGC
+        CPI 2
+        JNC ARGC_ERR
+        ORA A
+        MVI A,7
+        JZ .out
+        XRA A
+        CALL SNDCH
+        MOV E,A
+        MVI D,0
+        LXI H,CHMASK
+        DAD D
+        MOV A,M
+.out:   OUT SNDSTAT
+        POP H
+        RET
+
+; Sound.playing(channel) -> 1 while that channel sounds
+M_SPLAY:
+        MVI A,1
+        CALL NEED_ARGS
+        XRA A
+        CALL SNDCH
+        MOV E,A
+        MVI D,0
+        LXI H,CHMASK
+        DAD D
+        MOV C,M
+        IN SNDSTAT
+        ANA C
+        LXI D,0
+        JZ NUM_NEW
+        INX D
+        JMP NUM_NEW
+
+; SND_RESET: silence (power-on)
+SND_RESET:
+        MVI A,7
+        OUT SNDSTAT
+        RET
+
 ; ------------------------------------------------------ Number.random --
 ; n.random() -> Number from 0 to n-1 (0 when n <= 0)
 M_RANDOM:
@@ -487,10 +630,13 @@ M_RANDOM:
 .zero:  LXI D,0
         JMP NUM_NEW
 
-; REG_DEVICES: publish the Video and Pad objects as global variables
+; REG_DEVICES: publish the Video, Pad and Sound objects as global variables
 REG_DEVICES:
         LXI H,N_VIDEO
         LXI D,VIDEO_CLASS
+        CALL .one
+        LXI H,N_SOUND
+        LXI D,SOUND_CLASS
         CALL .one
         LXI H,N_PAD
         LXI D,PAD_CLASS

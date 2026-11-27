@@ -32,6 +32,7 @@ uint8_t bus_in(uint8_t port) {
     case PORT_PANEL:     return g_sense;
     case PORT_VDP_DATA: case PORT_VDP_CTRL: case PORT_PAD: case PORT_RNG:
                          return vdp_in(port);
+    case PORT_SND_STAT:  return apu_in(port);
     default:             return 0xFF;                  /* no card answers */
     }
 }
@@ -44,6 +45,9 @@ void bus_out(uint8_t port, uint8_t v) {
     case PORT_VDP_ADLO: case PORT_VDP_ADHI: case PORT_VDP_DATA:
     case PORT_VDP_CTRL: case PORT_VDP_SCX:  case PORT_VDP_SCY:
                          vdp_out(port, v); break;
+    case PORT_SND_SEL: case PORT_SND_FLO: case PORT_SND_FHI:
+    case PORT_SND_VOL: case PORT_SND_LEN: case PORT_SND_STAT:
+                         apu_out(port, v); break;
     default: break;                                     /* control ports ignored */
     }
 }

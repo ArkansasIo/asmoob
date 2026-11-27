@@ -10,6 +10,12 @@ STRING_CLASS:
 STR_METHODS:
         DW S_LENGTH, M_LENGTH
         DW S_UPPER, M_UPPER
+        DW S_LOWER, M_LOWER
+        DW S_SUB, M_SUB
+        DW S_FIND, M_FIND
+        DW S_CHAR, M_CHAR
+        DW S_CODE, M_CODE
+        DW S_TONUM, M_TONUM
         DW 0
 
 ; STR_ALLOC: A = length -> HL = String with header set.  Keeps DE.
@@ -211,3 +217,201 @@ M_UPPER:
         JMP .loop
 .done:  POP H
         RET
+
+; STR_SLICE: HL -> characters, A = count -> HL = new String of them
+STR_SLICE:
+        PUSH H
+        PUSH PSW
+        CALL STR_ALLOC
+        POP PSW
+        POP D
+        PUSH H
+        INX H
+        INX H
+        INX H
+        MOV B,A
+.c:     MOV A,B
+        ORA A
+        JZ .e
+        LDAX D
+        MOV M,A
+        INX H
+        INX D
+        DCR B
+        JMP .c
+.e:     MVI M,0
+        POP H
+        RET
+
+; s.sub(i, n) -> n characters from position i (clipped to the string)
+M_SUB:  MVI A,2
+        CALL NEED_ARGS
+        PUSH H
+        XRA A
+        CALL ARGNUM             ; DE = i
+        PUSH D
+        MVI A,1
+        CALL ARGNUM             ; DE = n
+        POP B                   ; BC = i
+        POP H
+        INX H
+        INX H                   ; HL -> length
+        MOV A,B
+        ORA A
+        JP .ipos
+        MVI C,0                 ; i < 0: from the start
+        JMP .iok
+.ipos:  JZ .ichk
+        MOV C,M                 ; i > 255: past the end
+.ichk:  MOV A,M
+        CMP C
+        JNC .iok
+        MOV C,M                 ; i > length: at the end
+.iok:   MOV A,D
+        ORA A
+        JP .npos
+        MVI E,0
+        JMP .nok
+.npos:  JZ .nok
+        MVI E,255
+.nok:   MOV A,M
+        SUB C                   ; characters left after i
+        CMP E
+        JNC .fit
+        MOV E,A
+.fit:   INX H
+        MOV A,C
+        ADD L
+        MOV L,A
+        MOV A,H
+        ACI 0
+        MOV H,A
+        MOV A,E
+        JMP STR_SLICE
+
+; s.char(i) -> the character at i as a String ("" when out of range)
+M_CHAR: MVI A,1
+        CALL NEED_ARGS
+        PUSH H
+        XRA A
+        CALL ARGNUM
+        POP H
+        INX H
+        INX H
+        MOV A,D
+        ORA A
+        JNZ .none
+        MOV A,E
+        CMP M
+        JNC .none
+        INX H
+        DAD D
+        MVI A,1
+        JMP STR_SLICE
+.none:  XRA A
+        JMP STR_SLICE
+
+; s.code() / s.code(i) -> character code (-1 when out of range)
+M_CODE: LXI D,0
+        LDA ARGC
+        ORA A
+        JZ .at
+        CPI 2
+        JNC ARGC_ERR
+        PUSH H
+        XRA A
+        CALL ARGNUM
+        POP H
+.at:    INX H
+        INX H
+        MOV A,D
+        ORA A
+        JNZ .none
+        MOV A,E
+        CMP M
+        JNC .none
+        INX H
+        DAD D
+        MOV E,M
+        MVI D,0
+        JMP NUM_NEW
+.none:  LXI D,-1
+        JMP NUM_NEW
+
+; s.find(t) -> position of the first t in s, or -1
+M_FIND: MVI A,1
+        CALL NEED_ARGS
+        INX H
+        INX H
+        INX H
+        PUSH H                  ; start of the text
+        XCHG
+        LHLD ARGV
+        CALL STR_DATA
+        XCHG                    ; HL = text, DE = pattern
+.try:   PUSH H
+        PUSH D
+.cmp:   LDAX D
+        ORA A
+        JZ .hit
+        CMP M
+        JNZ .miss
+        INX H
+        INX D
+        JMP .cmp
+.miss:  POP D
+        POP H
+        MOV A,M
+        ORA A
+        JZ .none
+        INX H
+        JMP .try
+.hit:   POP D
+        POP H                   ; where it matched
+        POP D                   ; start
+        MOV A,L
+        SUB E
+        MOV E,A
+        MOV A,H
+        SBB D
+        MOV D,A
+        JMP NUM_NEW
+.none:  POP D
+        LXI D,-1
+        JMP NUM_NEW
+
+; s.lower()
+M_LOWER:
+        XRA A
+        CALL NEED_ARGS
+        INX H
+        INX H
+        INX H
+        CALL STR_FROM_CSTR
+        PUSH H
+        INX H
+        INX H
+        INX H
+.loop:  MOV A,M
+        ORA A
+        JZ .done
+        CPI 'A'
+        JC .next
+        CPI 'Z'+1
+        JNC .next
+        ADI 32
+        MOV M,A
+.next:  INX H
+        JMP .loop
+.done:  POP H
+        RET
+
+; s.toNumber() -> the decimal number at the start of s (0 if none)
+M_TONUM:
+        XRA A
+        CALL NEED_ARGS
+        INX H
+        INX H
+        INX H
+        CALL ATOI
+        JMP NUM_NEW

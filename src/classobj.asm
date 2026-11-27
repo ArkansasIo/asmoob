@@ -13,10 +13,9 @@ CLS_METHODS:
         DW S_NAME, M_NAME
         DW 0
 
-; Klass.new() - allocate an instance of the target class
-M_NEW:  XRA A
-        CALL NEED_ARGS
-        INX H
+; Klass.new(args) - allocate an instance of the target class; if the class
+; has an 'init' method, it receives the arguments (a constructor)
+M_NEW:  INX H
         INX H
         MOV E,M
         INX H
@@ -33,8 +32,19 @@ M_NEW:  XRA A
         MOV M,E
         INX H
         MOV M,D
-        DCX H
-        RET
+        DCX H                   ; HL = the new instance
+        PUSH H
+        XCHG                    ; HL = its class
+        LXI D,S_INIT
+        CALL FIND_IN_CLASS      ; a constructor?
+        JC .plain
+        XCHG                    ; DE = init
+        POP H
+        PUSH D
+        RET                     ; init(args...) returns the instance
+.plain: POP H
+        XRA A
+        JMP NEED_ARGS           ; no constructor: Klass.new() takes no arguments
 
 ; Klass.name() / toString()
 M_NAME: INX H
@@ -45,6 +55,9 @@ M_NAME: INX H
 
 ; REG_CLASSES: publish the class objects as global variables
 REG_CLASSES:
+        LXI H,N_LIST
+        LXI D,LIST_CLASS
+        CALL .one
         LXI H,S_DATABASE
         LXI D,DATABASE_CLASS
         CALL .one

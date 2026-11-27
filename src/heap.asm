@@ -5,8 +5,11 @@
 ; =============================================================================
         MODULE heap
 
+; HEAP_RESET: empty the heap down to the current floor (HEAPBASE).  Top level
+; uses the whole heap; a function call raises the floor so the caller's
+; temporaries survive the function's statements.
 HEAP_RESET:
-        LXI H,HEAP
+        LHLD HEAPBASE
         SHLD HEAPTOP
         RET
 

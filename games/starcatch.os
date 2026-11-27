@@ -2,6 +2,7 @@
 #
 # Catch the falling stars with your ship and dodge the rocks.
 #   LEFT / RIGHT  move the ship        START  begin a game
+# Sound: a chime for each star, a crash when a rock hits.
 #
 # Sprites: 0 = ship, 1-3 = stars, 4-5 = rocks.  Built-in tiles used:
 #   132 brick, 134 heart, 135 star, 136 ship, 140 rock, 46 "." for the sky
@@ -39,6 +40,7 @@ while 1
   while Pad.start()
     Video.frame()
   end
+  Sound.tone(0, 660, 6)
 
   Video.text(8, 8, "                ")
   Video.text(8, 12, "                ")
@@ -75,6 +77,7 @@ while 1
     s1y = s1y + spd
     if s1y > 198 and (s1x - px).abs() < 10
       score = score + 1
+      Sound.tone(0, 880, 4)
       Video.text(7, 0, score)
       s1y = 216
     end
@@ -86,6 +89,7 @@ while 1
     s2y = s2y + spd
     if s2y > 198 and (s2x - px).abs() < 10
       score = score + 1
+      Sound.tone(0, 880, 4)
       Video.text(7, 0, score)
       s2y = 216
     end
@@ -97,6 +101,7 @@ while 1
     s3y = s3y + spd
     if s3y > 198 and (s3x - px).abs() < 10
       score = score + 1
+      Sound.tone(0, 880, 4)
       Video.text(7, 0, score)
       s3y = 216
     end
@@ -108,6 +113,7 @@ while 1
     r1y = r1y + spd + 1
     if r1y > 198 and (r1x - px).abs() < 8
       lives = lives - 1
+      Sound.noise(15, 12)
       Video.tile(27 + lives, 0, 32)
       r1y = 216
     end
@@ -119,6 +125,7 @@ while 1
     r2y = r2y + spd + 1
     if r2y > 198 and (r2x - px).abs() < 8
       lives = lives - 1
+      Sound.noise(15, 12)
       Video.tile(27 + lives, 0, 32)
       r2y = 216
     end
@@ -143,6 +150,7 @@ while 1
     best = score
   end
   Video.text(11, 12, "GAME OVER", 1)
+  Sound.tone(1, 196, 40, 12)
   k = 0
   while k < 90
     Video.frame()

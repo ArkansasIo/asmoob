@@ -78,6 +78,7 @@ int main(int argc, char **argv) {
     }
     if (tapefile && tape_mount(tapefile) < 0) { perror(tapefile); return 1; }
     vdp_reset();                    /* console picture chip: power-on state */
+    apu_reset();
 
     sio_console_init();
     signal(SIGINT, on_sigint);

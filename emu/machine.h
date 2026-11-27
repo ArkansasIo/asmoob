@@ -20,6 +20,12 @@
 #define PORT_VDP_SCY   0x45   /*                            scroll Y          */
 #define PORT_PAD       0x50   /* controller buttons                           */
 #define PORT_RNG       0x51   /* hardware random byte                         */
+#define PORT_SND_SEL   0x60   /* sound chip: channel select                   */
+#define PORT_SND_FLO   0x61   /*             frequency (Hz) low byte          */
+#define PORT_SND_FHI   0x62   /*             frequency high byte              */
+#define PORT_SND_VOL   0x63   /*             volume 0-15                      */
+#define PORT_SND_LEN   0x64   /*             length in frames, starts a note  */
+#define PORT_SND_STAT  0x65   /*             IN playing bits / OUT stop bits  */
 #define PORT_PANEL     0xFF   /* IN: sense switches  OUT: output LEDs */
 
 /* ACIA (MC6850) status bits used by the 88-2SIO */
@@ -81,6 +87,13 @@ void     vdp_end_frame(void);
 void     vdp_render(uint32_t *fb);   /* VDP_W x VDP_H pixels, 0x00RRGGBB      */
 uint32_t vdp_rgb(int color);
 const uint8_t *vdp_glyph(uint8_t ch);   /* 8 rows of the font, bit 7 = left */
+
+/* ---- apu.c : game console sound chip (2 square waves + noise) ------------ */
+void    apu_reset(void);
+uint8_t apu_in(uint8_t port);
+void    apu_out(uint8_t port, uint8_t v);
+void    apu_end_frame(void);                     /* count note lengths down */
+void    apu_render(int16_t *out, int n, int rate); /* mono 16-bit samples  */
 
 /* ---- tape.c : paper tape reader ------------------------------------------ */
 int     tape_mount(const char *path);

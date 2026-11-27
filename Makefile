@@ -13,7 +13,7 @@ DB_LIBS   := $(shell $(MYSQL_CONFIG) --libs)
 endif
 
 BOARD_SRC := emu/cpu8080.c emu/bus.c emu/sio2.c emu/tape.c emu/panel.c emu/dbbridge.c \
-             emu/terminal.c emu/vdp.c
+             emu/terminal.c emu/vdp.c emu/apu.c
 EMU_SRC   := emu/main.c $(BOARD_SRC)
 CONSOLE_SRC := emu/console_win32.c $(BOARD_SRC)
 CONSOLE_LIBS := -mwindows -lgdi32 -lwinmm -lcomdlg32 -lshell32

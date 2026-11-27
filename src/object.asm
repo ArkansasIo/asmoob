@@ -90,6 +90,14 @@ STREQ:  LDAX B
 ; FIND_METHOD: HL = object, DE = method name -> HL = handler
 FIND_METHOD:
         CALL CLASS_OF
+        CALL FIND_IN_CLASS
+        RNC
+        LXI H,E_NOMETH
+        JMP ERROR_D             ; DE = method name
+
+; FIND_IN_CLASS: HL = class, DE = method name -> carry clear and HL = handler,
+; or carry set if neither the class nor a parent has the method.  Keeps DE.
+FIND_IN_CLASS:
 .class: MOV A,H
         ORA L
         JZ .none
@@ -121,6 +129,7 @@ FIND_METHOD:
         MOV H,M
         MOV L,A
         POP B
+        ORA A                   ; carry clear: found
         RET
 .parent:
         POP H                   ; class -> its parent (inheritance)
@@ -131,8 +140,8 @@ FIND_METHOD:
         MOV H,M
         MOV L,A
         JMP .class
-.none:  LXI H,E_NOMETH
-        JMP ERROR_D             ; DE = method name
+.none:  STC
+        RET
 
 ; IS_A: HL = object, DE = class name -> A = 1 if it is that class or a subclass
 IS_A:   CALL CLASS_OF

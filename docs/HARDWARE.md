@@ -11,6 +11,7 @@
 | `panel.c` | front panel | lights, sense switches, output LEDs, EXAMINE/DEPOSIT/STEP/RUN, disassembler |
 | `dbbridge.c` | MySQL bridge | the far end of serial port B |
 | `vdp.c` | game console picture chip, controller and random ports | see [CONSOLE.md](CONSOLE.md) |
+| `apu.c` | game console sound chip | 2 square waves + noise, timed in frames |
 | `main.c` | power-on, modes | RUN / PANEL / TRACE |
 | `console_win32.c` | the game console (Windows) | window, 60 Hz frame loop, controller, on-screen terminal, cartridges |
 
@@ -27,17 +28,20 @@
 | 40H–45H | console picture chip (VRAM data, status) | VRAM address, data, control, scroll — see [CONSOLE.md](CONSOLE.md) |
 | 50H | controller buttons | — |
 | 51H | random byte | — |
+| 60H–65H | sound chip: channels playing (65H) | channel, frequency, volume, length, stop — see [CONSOLE.md](CONSOLE.md) |
 | FFH | sense switches A15–A8 | output LEDs |
 
 ## Memory map (src/main.asm)
 
 | address | use |
 |---|---|
-| 0000H–1789H | interpreter code and tables (about 6 KB) |
-| 178AH– | interpreter globals (`DS`) |
+| 0000H–24BCH | interpreter code and tables (about 9 KB) |
+| 24BDH– | interpreter globals (`DS`), including the function table and return buffer |
 | 4000H–7EFFH | program text loaded from tape |
 | 8000H–907FH | variable table: 32 slots × (8-byte name + 124-byte object) |
-| 9100H–EAFFH | scratch heap, cleared at every statement |
+| 9100H–AFFFH | scratch heap, cleared at every statement (down to the running function's floor) |
+| B000H–C7FFH | function parameters and locals: 46 slots like the global ones |
+| C800H–EAFFH | List storage (about 560 items of 16 bytes) |
 | EB00H–EEFFH | variable cache: text position → variable slot, cleared when new program text starts |
 | F000H–F2FFH | line, link, token, number and name buffers |
 | …–FFFFH | stack (SP starts at 0000H, so the first push lands at FFFEH) |
@@ -55,10 +59,11 @@
 | `string` | class `String` |
 | `classobj` | class `Class`; publishes the global class objects |
 | `database` | classes `Database` and `ResultSet`; the link command layer |
-| `video` | game console: classes `Video` and `Pad`, `Number.random`; publishes the `Video` and `Pad` objects |
+| `video` | game console: classes `Video`, `Pad` and `Sound`, `Number.random`; publishes those three objects |
+| `list` | class `List` |
 | `vars` | variable table with value semantics, and the variable cache |
 | `lexer` | on-the-fly tokenizer |
-| `interp` | statements and recursive-descent expression evaluator |
+| `interp` | statements, loops, functions and the recursive-descent expression evaluator |
 | `messages` | names and message text |
 
 Calling convention: HL holds the object, DE the second operand, A a small result. Every routine may clobber registers unless its header comment says otherwise. Method handlers receive HL = self, with `ARGC`/`ARGV` holding the arguments, and return the result object in HL.
@@ -95,3 +100,12 @@ Run with `-D` to watch the traffic.
 Supports Intel mnemonics and the directives `ORG EQU SET DB DW DS INCLUDE MODULE ENDMODULE END`. Labels starting with `.` are local to the previous global label. Expressions take `+ - * / % & | ^ ~ << >>`, `$`, `'c'`, `LOW()` and `HIGH()`, and numbers in the forms `0FFH`, `0x1F`, `$1F` and `1010B`.
 
 Outputs: `-o` binary, `-x` Intel HEX, `-l` listing, `-s` symbol map grouped by module. The emulator loads either `.bin` or `.hex`.
+
+## Functions and loops in the interpreter
+
+The interpreter executes the program text directly, so functions and loops keep their state on the 8080 stack:
+
+* **Call frame:** a function call pushes the caller's context (where to continue, heap floor, locals, loop frame, assignment target), and `RETSP` points at it. `return` loads SP from `RETSP`, which also drops whatever nested `if`/`while`/`for` statements had pushed, then restores the caller.
+* **Heap floor:** each statement empties the scratch heap only down to `HEAPBASE`. A call raises the floor to the current top, so the caller's half-evaluated expression survives the function's statements. The result is copied through `RETBUF` back onto the caller's heap.
+* **Locals:** they live in their own slot area; `LOCBASE` and `LOCCNT` describe the running function's slots. The variable cache (text position → slot) is used only at top level, because inside a function the same text means a different local on every call.
+* **Loop frame:** a loop pushes a frame holding its continue and break handlers and the enclosing `LOOPSP`. `break` and `continue` load SP from `LOOPSP` and jump to a handler. A call clears `LOOPSP`, so they can't leave a function.

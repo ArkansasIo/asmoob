@@ -193,8 +193,13 @@ VC_STORE:
         MOV M,B
         RET
 
-; VAR_READ: TOKBUF = name at TOKSTART -> HL = the stored object
+; VAR_READ: TOKBUF = name at TOKSTART -> HL = the stored object.
+; Inside a function the locals come first; the cache is for top level only
+; (the same text inside a function means a different local on every call).
 VAR_READ:
+        LDA DEPTH
+        ORA A
+        JNZ .local
         LHLD TOKSTART
         CALL VC_ENTRY
         JNZ .miss
@@ -213,19 +218,50 @@ VAR_READ:
         CALL VC_STORE
         POP H
         RET
+.local: LXI D,TOKBUF
+        CALL MAKEKEY
+        CALL LOC_FIND
+        JC .global
+        LXI D,NAMELEN
+        DAD D
+        RET
+.global:
+        LXI D,TOKBUF
+        JMP VAR_GET
 
-; VAR_ASSIGN: HL = object -> stored in the variable NAMEBUF, whose name
-; began at text position NAMEPOS.  Creates the variable if needed.
+; VAR_ASSIGN: HL = object -> stored in the variable whose name begins at
+; text position NAMEPOS.  Creates the variable if needed.  Inside a function
+; 'let' (LETFLAG = 1) makes a local; a plain assignment updates a local or,
+; failing that, an existing global, and otherwise makes a local.
 VAR_ASSIGN:
         PUSH H
+        LDA DEPTH
+        ORA A
+        JNZ .local
         LHLD NAMEPOS
         CALL VC_ENTRY
         JNZ .miss
         MOV H,B
         MOV L,C
         JMP VAR_STORE
+.local: CALL NAME_FROM_POS
+        LXI D,NAMEBUF
+        CALL MAKEKEY
+        CALL LOC_FIND
+        JNC .have
+        LDA LETFLAG
+        ORA A
+        JNZ .new
+        LXI D,NAMEBUF
+        CALL VAR_FIND
+        JNC .have
+.new:   CALL LOC_NEW
+.have:  LXI D,NAMELEN
+        DAD D
+        JMP VAR_STORE
 .miss:  PUSH H
         PUSH D
+        CALL NAME_FROM_POS      ; a function call may have reused NAMEBUF
         LXI D,NAMEBUF
         CALL VAR_SLOT
         MOV B,H
@@ -236,3 +272,115 @@ VAR_ASSIGN:
         MOV H,B
         MOV L,C
         JMP VAR_STORE
+
+; NAME_FROM_POS: copy the identifier at text position NAMEPOS into NAMEBUF
+NAME_FROM_POS:
+        LHLD NAMEPOS
+        LXI D,NAMEBUF
+        MVI B,HIGH(CCLASS)
+.ch:    MOV C,M
+        LDAX B
+        RRC                     ; CC_IDENT -> carry
+        JNC .end
+        MOV A,E
+        CPI LOW(NAMEBUF)+15
+        JNC .skip
+        MOV A,C
+        STAX D
+        INX D
+.skip:  INX H
+        JMP .ch
+.end:   XRA A
+        STAX D
+        RET
+
+; ------------------------------------------------------------ locals ----
+; Function parameters and locals live in LOCALS, in slots like the globals.
+; The current function owns LOCCNT slots starting at LOCBASE; LOCTOP is the
+; first free slot.
+
+; LOC_FIND: NAMEKEY -> carry clear and HL = local slot, or carry set
+LOC_FIND:
+        LDA LOCCNT
+        ORA A
+        STC
+        RZ
+        MOV C,A
+        LHLD LOCBASE
+.slot:  LDA NAMEKEY
+        CMP M
+        JNZ .next
+        PUSH H
+        LXI D,NAMEKEY
+        MVI B,NAMELEN
+.ch:    LDAX D
+        CMP M
+        JNZ .diff
+        INX H
+        INX D
+        DCR B
+        JNZ .ch
+        POP H
+        ORA A
+        RET
+.diff:  POP H
+.next:  LXI D,VARSIZE
+        DAD D
+        DCR C
+        JNZ .slot
+        STC
+        RET
+
+; LOC_NEW: NAMEKEY -> HL = a new local slot of the current function
+LOC_NEW:
+        LHLD LOCTOP
+        LXI D,VARSIZE
+        DAD D                   ; HL = new top
+        MOV A,H
+        CPI HIGH(LOCEND)
+        JC .ok
+        JNZ .full
+        MOV A,L
+        ORA A
+        JNZ .full
+.ok:    XCHG
+        LHLD LOCTOP
+        XCHG
+        SHLD LOCTOP
+        XCHG                    ; HL = the slot
+        LDA LOCCNT
+        INR A
+        STA LOCCNT
+        PUSH H
+        LXI D,NAMEKEY
+        MVI B,NAMELEN
+.key:   LDAX D
+        MOV M,A
+        INX H
+        INX D
+        DCR B
+        JNZ .key
+        POP H
+        RET
+.full:  LXI H,E_LOCFULL
+        JMP ERROR
+
+; MEMCPY: HL = source, DE = destination, BC = count (> 0).  -> HL, DE past the end
+MEMCPY: MOV A,M
+        STAX D
+        INX H
+        INX D
+        DCX B
+        MOV A,B
+        ORA C
+        JNZ MEMCPY
+        RET
+
+; OBJ_COPY: HL = object, DE = destination (a variable's object area)
+OBJ_COPY:
+        CALL OBJ_SIZE
+        MOV A,C
+        CPI OBJMAX+1
+        JC MEMCPY
+        LXI H,E_BIG
+        JMP ERROR

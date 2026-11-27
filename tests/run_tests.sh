@@ -39,6 +39,22 @@ EOF
 out=$($ALT -q -t /tmp/oscript_vid.os $ROM | tail -4 | tr '\n' '|')
 check "console Video/Pad API" "$out" "65 7253 200|random 1 pad 0 0 0|Video 1|OK|"
 
+out=$($ALT -q -t tests/lang.os $ROM); check "language: elif/for/functions/List/strings" "$out" "$(cat tests/expected/lang.out)"
+
+# runtime errors of the newer statements
+errs=""
+for prog in 'def r(n)\n  return r(n + 1)\nend\nprint r(0)\n' 'break\n' 'return 1\n' 'print nope(1)\n' \
+            'let l = List.new(2)\nprint l.get(5)\n' 'for i = 1 to 3 step 0\nend\n'; do
+  printf "$prog" > /tmp/oscript_e.os
+  errs="$errs$($ALT -q -t /tmp/oscript_e.os $ROM | grep ERROR | sed 's/.*: //')|"
+done
+check "language errors" "$errs" "function calls nested too deeply|'break' or 'continue' outside a loop|'return' outside a function|undefined function 'nope'|list index out of range|step must not be 0|"
+
+# sound chip registers (notes don't time out without a display)
+printf 'Sound.tone(0, 440, 10)\nSound.noise(5)\nprint "" + Sound.playing(0) + Sound.playing(1) + Sound.playing(2)\nSound.off(0)\nprint "" + Sound.playing(0) + Sound.playing(2)\nSound.off()\nprint Sound.playing(2)\n' > /tmp/oscript_snd.os
+out=$($ALT -q -t /tmp/oscript_snd.os $ROM | tail -4 | tr '\n' '|')
+check "console Sound API" "$out" "101|01|0|OK|"
+
 if [ -f tests/cputests/TST8080.COM ]; then
   ${CC:-cc} -O2 -o build/cpm_harness tests/cpm_harness.c emu/cpu8080.c
   for t in TST8080 8080PRE CPUTEST; do

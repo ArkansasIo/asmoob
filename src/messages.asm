@@ -12,6 +12,8 @@ N_DATABASE: DB 'Database',0
 N_RESULT:   DB 'ResultSet',0
 N_VIDEO:    DB 'Video',0        ; also the global names of the two devices
 N_PAD:      DB 'Pad',0
+N_LIST:     DB 'List',0
+N_SOUND:    DB 'Sound',0
 
 ; ---- global names published at power-on
 S_DATABASE: DB 'Database',0
@@ -58,6 +60,23 @@ S_B:         DB 'b',0
 S_START:     DB 'start',0
 S_SELECT:    DB 'select',0
 S_STATE:     DB 'state',0
+S_INIT:      DB 'init',0
+S_SET:       DB 'set',0
+S_PUSH:      DB 'push',0
+S_POP:       DB 'pop',0
+S_CLEAR:     DB 'clear',0
+S_INDEXOF:   DB 'indexOf',0
+S_SUB:       DB 'sub',0
+S_FIND:      DB 'find',0
+S_CHAR:      DB 'char',0
+S_CODE:      DB 'code',0
+S_LOWER:     DB 'lower',0
+S_TONUM:     DB 'toNumber',0
+S_CHR:       DB 'chr',0
+S_TONE:      DB 'tone',0
+S_NOISE:     DB 'noise',0
+S_PLAYING:   DB 'playing',0
+M_NESTED:    DB '[...]',0
 
 ; ---- console text
 M_BANNER:  DB 13,10,'ObjASM-8 OScript  (8080 / Altair 8800)',13,10,0
@@ -94,3 +113,18 @@ E_SYNTAX:   DB 'syntax error',0
 E_DB:       DB 'database:',0
 E_HEX:      DB 'hex digit expected',0
 E_PATTERN:  DB 'pattern needs 16 or 32 hex digits',0
+E_TO:       DB "'to' expected",0
+E_STEP0:    DB 'step must not be 0',0
+E_NOLOOP:   DB "'break' or 'continue' outside a loop",0
+E_FNFULL:   DB 'too many functions',0
+E_NORET:    DB "'return' outside a function",0
+E_DEEP:     DB 'function calls nested too deeply',0
+E_NOFUNC:   DB 'undefined function',0
+E_LOCFULL:  DB 'too many local variables',0
+E_INDEX:    DB 'list index out of range',0
+E_ITEM:     DB 'list items must be 16 bytes or less (strings up to 12 characters)',0
+E_LFULL:    DB 'list is full',0
+E_LEMPTY:   DB 'list is empty',0
+E_POOL:     DB 'out of list memory',0
+E_LSIZE:    DB 'bad list size',0
+E_CHANNEL:  DB 'sound channel must be 0, 1 or 2',0

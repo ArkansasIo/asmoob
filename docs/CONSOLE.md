@@ -1,6 +1,6 @@
 # ObjASM-8 Console
 
-The ObjASM-8 Console is the same 8080 machine and OScript ROM packaged as an 8-bit home game console. It adds a picture chip with tiles and sprites, a controller port, and a cartridge slot. Games are OScript programs (`.os` files) that use two new built-in objects, `Video` and `Pad`.
+The ObjASM-8 Console is the same 8080 machine and OScript ROM packaged as an 8-bit home game console. It adds a picture chip with tiles and sprites, a sound chip, a controller port, and a cartridge slot. Games are OScript programs (`.os` files) that use three built-in objects: `Video`, `Pad` and `Sound`.
 
 The console runs on Windows as `output/objasm8-console.exe`. It is a single file with nothing to install.
 
@@ -27,6 +27,7 @@ An Xbox-style (XInput) gamepad also works: the D-pad or left stick, A, B/X, Star
 |---|---|
 | F5 | reset (restart the cartridge) |
 | F1 | show or hide the text terminal over the game |
+| F2 | sound on or off |
 | Ctrl+O | insert a cartridge |
 | Esc | power off |
 
@@ -41,7 +42,9 @@ The title bar shows how much of each frame the game's CPU time uses. Above 100% 
 | `--shot file.bmp N` | run N frames without a window, save the picture, print the terminal text, exit |
 | `--input LIST` | scripted controller for `--shot`, e.g. `50:08,56:00,70:80` means START at frame 50, release at 56, hold RIGHT from 70 (button bits in hex, see `Pad.state()`) |
 
-`--shot` exists for testing cartridges automatically.
+| `--wav file.wav` | with `--shot`: record the sound to a WAV file |
+
+`--shot` and `--wav` exist for testing cartridges automatically.
 
 ## The hardware
 
@@ -54,6 +57,7 @@ The title bar shows how much of each frame the game's CPU time uses. Above 100% 
 | Tiles | 256 tiles × 4 colors, shared by background and sprites |
 | Colors | 64: color number = red × 16 + green × 4 + blue, each level 0–3 |
 | Controller | 8 buttons: A, B, SELECT, START, up, down, left, right |
+| Sound | two square-wave channels (0, 1) and a noise channel (2); pitch in Hz, volume 0–15, note length in frames |
 | Random | a hardware random-number port |
 | Cartridge | an OScript program, read through the paper-tape reader at power-on |
 
@@ -113,6 +117,18 @@ Pixel coordinates and sprite numbers use their low 8 bits.
 | `Pad.a()`, `Pad.b()`, `Pad.start()`, `Pad.select()` | 1 while held, else 0 |
 | `Pad.state()` | all buttons as one number: A 1, B 2, SELECT 4, START 8, up 16, down 32, left 64, right 128 |
 
+### Sound
+
+| Call | Effect |
+|---|---|
+| `Sound.tone(ch, hz, frames)` | play a square wave on channel 0 or 1 for `frames` sixtieths of a second (0 = until stopped), at volume 10 |
+| `Sound.tone(ch, hz, frames, vol)` | the same, with volume 0–15 |
+| `Sound.noise(frames)` / `Sound.noise(frames, vol)` | a burst of noise on channel 2: crashes, explosions, footsteps |
+| `Sound.off()` / `Sound.off(ch)` | stop all channels, or one |
+| `Sound.playing(ch)` | 1 while channel `ch` is sounding |
+
+A new note on a channel replaces the one playing there. Some useful pitches are 262 (C), 330 (E), 392 (G), 440 (A), 523 (high C) and 880 (high A). Notes play on while the program continues, so `Sound.tone(0, 880, 4)` in a game loop costs one statement.
+
 ### Number.random
 
 `n.random()` returns a number from 0 to n − 1. For example, `6.random() + 1` is a die roll.
@@ -141,13 +157,17 @@ Guidelines:
 
 * **Draw the background once and move sprites every frame.** Tiles stay where you put them, so redraw only what changes. Score text is a good example.
 * **Keep comments and long blank runs out of the main loop.** The interpreter re-reads its program text every time it goes round a loop, so text inside the loop costs time.
-* **Repeat code for each object.** OScript has no arrays or functions, so each object needs its own variables (`s1x`, `s1y`, `s2x`, …). Up to 28 variables are free for a game.
-* **Remember `and` and `or` evaluate both sides.** Write `if Pad.left() and x > 0` freely, but don't rely on short-circuiting.
+* **Use functions and lists for groups of things.** `def` keeps repeated work in one place, and a `List` holds the positions of many objects (`games/snake.os` keeps the whole snake in one). A function call costs a few statements' worth of time, so a fast inner loop that repeats code is still quicker than one that calls a function per object. Up to 26 global variables are free for a game.
+* **`and` and `or` short-circuit.** `if hit and lives > 0` doesn't test `lives` when `hit` is 0.
 * **Watch the CPU figure in the title bar.** A busy main loop of about 40 statements uses roughly 60% of a frame at 60 MHz.
 
 Errors stop the cartridge and show the message over the picture. Press F5 to restart.
 
-`games/starcatch.os` is a complete example with a title screen, three falling stars, two rocks, a score, lives and a best score. `games/hello.os` is the smallest one.
+Three cartridges come with the console:
+
+* **`games/starcatch.os`:** catch falling stars and dodge rocks. It has a title screen, a score, lives, a best score and sound effects.
+* **`games/snake.os`:** a tile snake that grows as it eats gems. It uses functions, a `List` ring buffer, `for`, `elif` and `break`.
+* **`games/hello.os`:** the smallest one, with text, the built-in tiles and a sprite you steer.
 
 ## Ports, for 8080 programs
 
@@ -162,6 +182,12 @@ Programs written in 8080 assembly (load a `.bin` or `.hex` instead of a `.os`) c
 | 44H, 45H | OUT | scroll X, scroll Y |
 | 50H | IN | controller (bits as in `Pad.state()`) |
 | 51H | IN | random byte |
+| 60H | OUT | sound: select channel 0–2 |
+| 61H, 62H | OUT | sound: frequency in Hz, low then high byte |
+| 63H | OUT | sound: volume 0–15 |
+| 64H | OUT | sound: length in frames (0 = until stopped); writing it starts the note |
+| 65H | IN | sound: bit n = channel n is playing |
+| 65H | OUT | sound: stop the channels whose bits are 1 |
 
 | VRAM address | Contents |
 |---|---|

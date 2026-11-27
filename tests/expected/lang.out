@@ -1,0 +1,27 @@
+
+ObjASM-8 OScript  (8080 / Altair 8800)
+PROGRAM mode: running paper tape
+zero
+one
+two
+many
+for 124567
+down 10 7 4 1 
+while break 5
+nested 11 21 31 
+short and ok
+short or ok
+0 1 1
+5 5040 610
+HI ADA 0 5
+5 101 12 16
+x 112
+[10, 20, hey] len 3 20 2 -1
+[1, 4, 9, 16, 25] pop 25 [1, 4, 9, 16]
+sum 30
+shared 5 1
+sumlist 107 2
+World|He|ld|7 -1
+o|72 101 hello, world -42 AB
+5040 deep 55
+OK

@@ -25,7 +25,11 @@ NAMELEN  EQU 8                  ; significant characters of a name
 OBJMAX   EQU 124                ; largest object a variable can hold
 VARSIZE  EQU NAMELEN+OBJMAX
 HEAP     EQU 9100H              ; per-statement scratch heap
-HEAPEND  EQU 0EB00H
+HEAPEND  EQU 0B000H
+LOCALS   EQU 0B000H             ; function parameters and locals (46 slots, 6K)
+LOCEND   EQU 0C800H
+LISTPOOL EQU 0C800H             ; storage of List objects (8.75K, ~560 items)
+LISTEND  EQU 0EB00H
 VCACHE   EQU 0EB00H             ; variable position cache (1K)
 VCSIZE   EQU 1024
 LINEBUF  EQU 0F000H             ; terminal input line
@@ -38,12 +42,21 @@ NAMEKEY  EQU 0F2F0H             ; padded variable key
 STACKTOP EQU 0000H              ; first PUSH lands at FFFEH
 MAXSTR   EQU 120                ; longest String
 MAXARGS  EQU 8
+NFUNCS   EQU 24                 ; user functions
+FNSIZE   EQU NAMELEN+2          ; name + text position
+MAXDEPTH EQU 24                 ; nested function calls
 
         ORG 0000H
         JMP START
 
 START:  LXI SP,STACKTOP
         CALL VAR_INIT
+        CALL CTX_RESET          ; heap floor, no locals
+        XRA A
+        STA FUNCNT
+        LXI H,LISTPOOL
+        SHLD LPTOP
+        CALL SND_RESET
         CALL REG_CLASSES
         CALL REG_DEVICES
         LXI H,M_BANNER
@@ -92,6 +105,7 @@ REPL_LOOP:
         INCLUDE "classobj.asm"
         INCLUDE "database.asm"
         INCLUDE "video.asm"
+        INCLUDE "list.asm"
         INCLUDE "vars.asm"
         INCLUDE "lexer.asm"
         INCLUDE "interp.asm"
@@ -102,6 +116,22 @@ REPL_LOOP:
 MODE:     DS 1                  ; 0 = program, 1 = immediate
 VA:       DS 8                  ; Video method arguments (low bytes)
 NAMEPOS:  DS 2                  ; text position of the assignment target
+HEAPBASE: DS 2                  ; heap floor of the running function
+DEPTH:    DS 1                  ; nested function calls
+LOCBASE:  DS 2                  ; first local of the running function
+LOCTOP:   DS 2                  ; first free local slot
+LOCCNT:   DS 1                  ; locals of the running function
+LOOPSP:   DS 2                  ; innermost loop frame (0 = none)
+RETSP:    DS 2                  ; innermost call frame
+LETFLAG:  DS 1                  ; 1 while executing 'let'
+PARAMN:   DS 1
+PDEPTH:   DS 1
+RETLEN:   DS 2
+RETBUF:   DS OBJMAX+4           ; a function result in transit
+FUNCNT:   DS 1
+FUNTAB:   DS NFUNCS*FNSIZE
+LPTOP:    DS 2                  ; next free byte of LISTPOOL
+STRBUF:   DS MAXSTR+8           ; List.toString() text
 PROGBASE: DS 2                  ; start of the text being run
 TXTPTR:   DS 2                  ; lexer read position
 TOKSTART: DS 2                  ; where the current token began
