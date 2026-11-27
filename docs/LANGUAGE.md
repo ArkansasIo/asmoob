@@ -30,12 +30,16 @@ primary    := NUMBER | STRING | NAME | '(' expr ')'
 
 ```
 Object
- ├── Number      abs()  max(n)  min(n)
+ ├── Number      abs()  max(n)  min(n)  random()
  ├── String      length()  upper()
  ├── Class       new()  name()
  ├── Database    connect(host, user, password, db)  query(sql)  exec(sql)  escape(text)  close()
- └── ResultSet   next()  get(col)  getInt(col)  close()
+ ├── ResultSet   next()  get(col)  getInt(col)  close()
+ ├── Video       cls()  tile()  text()  get()  sprite()  hide()  palette()  pattern()  scroll()  frame()  on()  off()
+ └── Pad         up()  down()  left()  right()  a()  b()  start()  select()  state()
 ```
+
+`n.random()` returns a number from 0 to n − 1. `Video` and `Pad` are global objects for the game console's picture chip and controller; [CONSOLE.md](CONSOLE.md) describes them.
 
 Every class inherits these methods from `Object`:
 

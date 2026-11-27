@@ -10,6 +10,8 @@ N_STRING:   DB 'String',0
 N_CLASS:    DB 'Class',0
 N_DATABASE: DB 'Database',0
 N_RESULT:   DB 'ResultSet',0
+N_VIDEO:    DB 'Video',0        ; also the global names of the two devices
+N_PAD:      DB 'Pad',0
 
 ; ---- global names published at power-on
 S_DATABASE: DB 'Database',0
@@ -35,6 +37,27 @@ S_CLOSE:     DB 'close',0
 S_NEXT:      DB 'next',0
 S_GET:       DB 'get',0
 S_GETINT:    DB 'getInt',0
+S_RANDOM:    DB 'random',0
+S_TILE:      DB 'tile',0
+S_TEXT:      DB 'text',0
+S_SPRITE:    DB 'sprite',0
+S_HIDE:      DB 'hide',0
+S_FRAME:     DB 'frame',0
+S_CLS:       DB 'cls',0
+S_PALETTE:   DB 'palette',0
+S_PATTERN:   DB 'pattern',0
+S_SCROLL:    DB 'scroll',0
+S_ON:        DB 'on',0
+S_OFF:       DB 'off',0
+S_UP:        DB 'up',0
+S_DOWN:      DB 'down',0
+S_LEFT:      DB 'left',0
+S_RIGHT:     DB 'right',0
+S_A:         DB 'a',0
+S_B:         DB 'b',0
+S_START:     DB 'start',0
+S_SELECT:    DB 'select',0
+S_STATE:     DB 'state',0
 
 ; ---- console text
 M_BANNER:  DB 13,10,'ObjASM-8 OScript  (8080 / Altair 8800)',13,10,0
@@ -69,3 +92,5 @@ E_METHNAME: DB "method name expected after '.'",0
 E_TOOMANY:  DB 'too many arguments',0
 E_SYNTAX:   DB 'syntax error',0
 E_DB:       DB 'database:',0
+E_HEX:      DB 'hex digit expected',0
+E_PATTERN:  DB 'pattern needs 16 or 32 hex digits',0

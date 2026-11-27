@@ -22,28 +22,58 @@ T_AND   EQU 12
 T_OR    EQU 13
 T_NOT   EQU 14
 
-KEYWORDS:
-        DB 'let',0,T_LET
-        DB 'print',0,T_PRINT
-        DB 'if',0,T_IF
-        DB 'else',0,T_ELSE
-        DB 'end',0,T_END
-        DB 'while',0,T_WHILE
-        DB 'and',0,T_AND
-        DB 'or',0,T_OR
-        DB 'not',0,T_NOT
+; Keywords, grouped by first letter so KWLOOK only tries the right few.
+KWINDEX:                        ; a..z -> keyword list (0 = no keyword)
+        DW KW_A, 0, 0, 0, KW_E, 0, 0, 0, KW_I, 0, 0, KW_L, 0
+        DW KW_N, KW_O, KW_P, 0, 0, 0, 0, 0, 0, KW_W, 0, 0, 0
+KW_A:   DB 'and',0,T_AND
         DB 0
-SINGLE_OPS:
-        DB '+-*/%()=<>.,',0
+KW_E:   DB 'else',0,T_ELSE
+        DB 'end',0,T_END
+        DB 0
+KW_I:   DB 'if',0,T_IF
+        DB 0
+KW_L:   DB 'let',0,T_LET
+        DB 0
+KW_N:   DB 'not',0,T_NOT
+        DB 0
+KW_O:   DB 'or',0,T_OR
+        DB 0
+KW_P:   DB 'print',0,T_PRINT
+        DB 0
+KW_W:   DB 'while',0,T_WHILE
+        DB 0
+; Character classes, page aligned so a lookup is MOV E,char / LDAX D.
+;   bit 0 = identifier character (A-Z a-z 0-9 _)   bit 1 = blank (space TAB CR)
+;   bit 2 = single-character operator  + - * / % ( ) = < > . ,
+CC_IDENT EQU 1
+CC_BLANK EQU 2
+CC_OP    EQU 4
+        DS (256 - ($ & 255)) & 255
+CCLASS: DB 0,0,0,0,0,0,0,0,0,2,0,0,0,2,0,0          ; 00-0F  TAB CR
+        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0          ; 10-1F
+        DB 2,0,0,0,0,4,0,0,4,4,4,4,4,4,4,4          ; 20-2F  space % ( ) * + , - . /
+        DB 1,1,1,1,1,1,1,1,1,1,0,0,4,4,4,0          ; 30-3F  0-9 < = >
+        DB 0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1          ; 40-4F  A-O
+        DB 1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,1          ; 50-5F  P-Z _
+        DB 0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1          ; 60-6F  a-o
+        DB 1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0          ; 70-7F  p-z
+        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0          ; 80-FF  none
+        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+        DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 
 GETTOK: LHLD TXTPTR
-.ws:    MOV A,M
-        CPI ' '
-        JZ .skip
-        CPI 9
-        JZ .skip
-        CPI 13
-        JZ .skip
+        MVI D,HIGH(CCLASS)
+.ws:    MOV E,M
+        LDAX D
+        ANI CC_BLANK
+        JNZ .skip
+        MOV A,E
         CPI '#'
         JZ .comment
         SHLD TOKSTART
@@ -155,26 +185,17 @@ GETTOK: LHLD TXTPTR
         JMP ERROR
 
 .ident: LXI D,TOKBUF
-        MVI B,0
-.ich:   MOV A,M
-        CPI '_'
-        JZ .ikeep
-        CPI '0'
-        JC .iend
-        CPI '9'+1
-        JC .ikeep
-        ORI 20H
-        CPI 'a'
-        JC .iend
-        CPI 'z'+1
+        MVI B,HIGH(CCLASS)
+.ich:   MOV C,M
+        LDAX B
+        RRC                     ; CC_IDENT -> carry
         JNC .iend
-.ikeep: MOV A,B
-        CPI 15
+        MOV A,E                 ; keep at most 15 characters
+        CPI LOW(TOKBUF)+15
         JNC .iskip
-        MOV A,M
+        MOV A,C
         STAX D
         INX D
-        INR B
 .iskip: INX H
         JMP .ich
 .iend:  XRA A
@@ -204,16 +225,11 @@ GETTOK: LHLD TXTPTR
         CPI '>'
         JZ .two
 .single:
-        PUSH H
-        LXI H,SINGLE_OPS
-.sl:    MOV A,M
-        ORA A
+        MOV E,C                 ; one of  + - * / % ( ) = < > . ,  ?
+        MVI D,HIGH(CCLASS)
+        LDAX D
+        ANI CC_OP
         JZ .bad
-        CMP C
-        JZ .one
-        INX H
-        JMP .sl
-.one:   POP H
         MOV A,C
         STA TOKVAL
         MVI A,T_OP
@@ -223,8 +239,7 @@ GETTOK: LHLD TXTPTR
         STA TOKVAL
         MVI A,T_OP
         JMP .done
-.bad:   POP H
-        MOV A,C
+.bad:   MOV A,C
         STA EXPCH
         XRA A
         STA EXPCH+1
@@ -237,7 +252,22 @@ GETTOK: LHLD TXTPTR
         RET
 
 ; KWLOOK: TOKBUF -> A = keyword token type, or T_IDENT
-KWLOOK: LXI H,KEYWORDS
+KWLOOK: LDA TOKBUF
+        SUI 'a'
+        JC .ident               ; keywords are lower case
+        CPI 26
+        JNC .ident
+        ADD A
+        MOV E,A
+        MVI D,0
+        LXI H,KWINDEX
+        DAD D
+        MOV A,M
+        INX H
+        MOV H,M
+        MOV L,A
+        ORA H
+        JZ .ident               ; no keyword starts with this letter
 .entry: MOV A,M
         ORA A
         JZ .ident

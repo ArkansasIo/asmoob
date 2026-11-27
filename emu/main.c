@@ -10,11 +10,21 @@
 #include <stdlib.h>
 #include <string.h>
 #include "machine.h"
+#ifdef EMBED_ROM
+#include "rom_embed.h"   /* generated from build/oscript.bin by tools/bin2h.py */
+#endif
 
 static void on_sigint(int sig) { (void)sig; g_stop_request = 1; }
 
 static void usage(void) {
-    fputs("usage: altair [options] program.(bin|hex)\n"
+#ifdef EMBED_ROM
+    fputs("usage: objasm8 [options] [script.os] [program.(bin|hex)]\n"
+          "  script.os  run an OScript file (no script: IMMEDIATE mode)\n"
+          "  program    8080 image to run instead of the built-in interpreter\n", stderr);
+#else
+    fputs("usage: altair [options] program.(bin|hex)\n", stderr);
+#endif
+    fputs(""
           "  -t file    mount a paper tape (OScript source) in the reader\n"
           "  -s byte    set SENSE switches A15-A8 (hex), e.g. -s 01 = immediate mode\n"
           "  -m kb      installed RAM in KB, 4..64 (default 64)\n"
@@ -49,14 +59,25 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "-q")) quiet = 1;
         else if (!strcmp(a, "-n") && i + 1 < argc) limit = strtoull(argv[++i], NULL, 10);
         else if (a[0] == '-') usage();
+#ifdef EMBED_ROM
+        else if (strlen(a) > 3 && !strcmp(a + strlen(a) - 3, ".os")) tapefile = a;
+#endif
         else prog = a;
     }
+#ifdef EMBED_ROM
+    if (!prog) {
+        memcpy(g_mem, embedded_rom, embedded_rom_len);   /* built-in OScript interpreter */
+    } else
+#else
     if (!prog) usage();
-
-    size_t L = strlen(prog);
-    int n = (L > 4 && !strcmp(prog + L - 4, ".hex")) ? load_hex(prog) : load_binary(prog, 0);
-    if (n < 0) { perror(prog); return 1; }
+#endif
+    {
+        size_t L = strlen(prog);
+        int n = (L > 4 && !strcmp(prog + L - 4, ".hex")) ? load_hex(prog) : load_binary(prog, 0);
+        if (n < 0) { perror(prog); return 1; }
+    }
     if (tapefile && tape_mount(tapefile) < 0) { perror(tapefile); return 1; }
+    vdp_reset();                    /* console picture chip: power-on state */
 
     sio_console_init();
     signal(SIGINT, on_sigint);
@@ -70,5 +91,6 @@ int main(int argc, char **argv) {
         if (!quiet) { fputc('\n', stderr); panel_show(&cpu, stderr); }
     }
     bridge_shutdown();
+    tape_unmount();
     return cpu.halted && cpu.a == 0xEE ? 1 : 0;   /* A=EEH at HLT signals an error stop */
 }

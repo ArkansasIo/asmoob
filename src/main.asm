@@ -25,7 +25,9 @@ NAMELEN  EQU 8                  ; significant characters of a name
 OBJMAX   EQU 124                ; largest object a variable can hold
 VARSIZE  EQU NAMELEN+OBJMAX
 HEAP     EQU 9100H              ; per-statement scratch heap
-HEAPEND  EQU 0EF00H
+HEAPEND  EQU 0EB00H
+VCACHE   EQU 0EB00H             ; variable position cache (1K)
+VCSIZE   EQU 1024
 LINEBUF  EQU 0F000H             ; terminal input line
 DBBUF    EQU 0F100H             ; reply line from the MySQL link
 TOKBUF   EQU 0F200H             ; current token text
@@ -43,6 +45,7 @@ MAXARGS  EQU 8
 START:  LXI SP,STACKTOP
         CALL VAR_INIT
         CALL REG_CLASSES
+        CALL REG_DEVICES
         LXI H,M_BANNER
         CALL PUTS
         IN SENSE                ; SENSE switch A8 selects the mode
@@ -88,6 +91,7 @@ REPL_LOOP:
         INCLUDE "string.asm"
         INCLUDE "classobj.asm"
         INCLUDE "database.asm"
+        INCLUDE "video.asm"
         INCLUDE "vars.asm"
         INCLUDE "lexer.asm"
         INCLUDE "interp.asm"
@@ -96,6 +100,8 @@ REPL_LOOP:
 ; ------------------------------------------------ RAM (not in the image) ----
         MODULE ram
 MODE:     DS 1                  ; 0 = program, 1 = immediate
+VA:       DS 8                  ; Video method arguments (low bytes)
+NAMEPOS:  DS 2                  ; text position of the assignment target
 PROGBASE: DS 2                  ; start of the text being run
 TXTPTR:   DS 2                  ; lexer read position
 TOKSTART: DS 2                  ; where the current token began
@@ -111,7 +117,6 @@ DIVCNT:   DS 1
 SGNQ:     DS 1
 SGNR:     DS 1
 ITOAP:    DS 2
-FREESLOT: DS 2
 LINKN:    DS 1
 STMTS:    DS 1
 EXPCH:    DS 2

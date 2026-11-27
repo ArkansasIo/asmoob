@@ -12,6 +12,14 @@
 #define PORT_SIO_A_DAT 0x11
 #define PORT_SIO_B_ST  0x12   /* 88-2SIO port B: MySQL link        */
 #define PORT_SIO_B_DAT 0x13
+#define PORT_VDP_ADLO  0x40   /* game console picture chip: VRAM address low  */
+#define PORT_VDP_ADHI  0x41   /*                            VRAM address high */
+#define PORT_VDP_DATA  0x42   /*                            VRAM data         */
+#define PORT_VDP_CTRL  0x43   /*                            status / control  */
+#define PORT_VDP_SCX   0x44   /*                            scroll X          */
+#define PORT_VDP_SCY   0x45   /*                            scroll Y          */
+#define PORT_PAD       0x50   /* controller buttons                           */
+#define PORT_RNG       0x51   /* hardware random byte                         */
 #define PORT_PANEL     0xFF   /* IN: sense switches  OUT: output LEDs */
 
 /* ACIA (MC6850) status bits used by the 88-2SIO */
@@ -34,10 +42,51 @@ uint8_t sio_status(int port);
 uint8_t sio_read(int port);
 void    sio_write(int port, uint8_t v);
 
+/* When set, port A talks to this terminal instead of stdin/stdout
+ * (the game console's on-screen terminal). */
+typedef struct {
+    int  (*avail)(void);        /* a key is waiting  */
+    int  (*getc)(void);         /* next key          */
+    void (*putc)(uint8_t ch);   /* show a character  */
+} console_io;
+extern const console_io *g_console_io;
+
+/* ---- vdp.c : game console picture chip, controller, random port ---------- */
+#define VDP_W       256
+#define VDP_H       240
+#define VRAM_SIZE   0x2000
+#define VR_PATTERNS 0x0000
+#define VR_MAP      0x1000
+#define VR_ATTR     0x1400
+#define VR_OAM      0x1800
+#define VR_PAL      0x1900
+#define PAD_A      0x01
+#define PAD_B      0x02
+#define PAD_SELECT 0x04
+#define PAD_START  0x08
+#define PAD_UP     0x10
+#define PAD_DOWN   0x20
+#define PAD_LEFT   0x40
+#define PAD_RIGHT  0x80
+extern uint8_t g_vram[VRAM_SIZE];
+extern uint8_t g_pad;                /* buttons held (PAD_* bits)              */
+extern volatile int g_cpu_idle;      /* the program is waiting (frame or key)  */
+extern int g_vdp_live;               /* a display is attached (console build)  */
+void     vdp_reset(void);
+void     vdp_seed(uint32_t seed);
+uint8_t  vdp_in(uint8_t port);
+void     vdp_out(uint8_t port, uint8_t v);
+int      vdp_display_on(void);
+void     vdp_end_frame(void);
+void     vdp_render(uint32_t *fb);   /* VDP_W x VDP_H pixels, 0x00RRGGBB      */
+uint32_t vdp_rgb(int color);
+const uint8_t *vdp_glyph(uint8_t ch);   /* 8 rows of the font, bit 7 = left */
+
 /* ---- tape.c : paper tape reader ------------------------------------------ */
 int     tape_mount(const char *path);
 uint8_t tape_status(void);
 uint8_t tape_read(void);
+void    tape_unmount(void);
 
 /* ---- dbbridge.c : MySQL on the far end of SIO port B --------------------- */
 extern int g_db_log;

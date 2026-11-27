@@ -21,6 +21,9 @@
 
 ; RUN_PROGRAM: HL -> program text (NUL-terminated)
 RUN_PROGRAM:
+        PUSH H
+        CALL VC_CLEAR           ; new text: forget cached variable positions
+        POP H
         SHLD PROGBASE
         SHLD TXTPTR
         SHLD TOKSTART
@@ -77,8 +80,7 @@ STMT:   CALL HEAP_RESET
         MVI A,'='
         CALL EXPECT_OP
         CALL EXPR
-        LXI D,NAMEBUF
-        CALL VAR_SET
+        CALL VAR_ASSIGN
         JMP EXPECT_EOL
 
 .print: CALL GETTOK
@@ -147,6 +149,8 @@ STMT:   CALL HEAP_RESET
 
 ; SAVENAME: copy TOKBUF into NAMEBUF
 SAVENAME:
+        LHLD TOKSTART
+        SHLD NAMEPOS
         LXI H,TOKBUF
         LXI D,NAMEBUF
 .copy:  MOV A,M
@@ -518,8 +522,7 @@ PRIMARY:
 .str:   LXI H,TOKBUF
         CALL STR_FROM_CSTR
         JMP .adv
-.var:   LXI D,TOKBUF
-        CALL VAR_GET
+.var:   CALL VAR_READ
 .adv:   PUSH H
         CALL GETTOK
         POP H

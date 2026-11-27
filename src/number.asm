@@ -11,6 +11,7 @@ NUM_METHODS:
         DW S_ABS, M_ABS
         DW S_MAX, M_MAX
         DW S_MIN, M_MIN
+        DW S_RANDOM, M_RANDOM           ; in video.asm (uses the random port)
         DW 0
 
 ; NUM_NEW: DE = value -> HL = new Number

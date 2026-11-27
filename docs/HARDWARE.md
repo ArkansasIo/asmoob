@@ -10,7 +10,9 @@
 | `tape.c` | paper tape reader | loads OScript source |
 | `panel.c` | front panel | lights, sense switches, output LEDs, EXAMINE/DEPOSIT/STEP/RUN, disassembler |
 | `dbbridge.c` | MySQL bridge | the far end of serial port B |
+| `vdp.c` | game console picture chip, controller and random ports | see [CONSOLE.md](CONSOLE.md) |
 | `main.c` | power-on, modes | RUN / PANEL / TRACE |
+| `console_win32.c` | the game console (Windows) | window, 60 Hz frame loop, controller, on-screen terminal, cartridges |
 
 ## I/O ports
 
@@ -22,17 +24,21 @@
 | 11H | console data | console data |
 | 12H | link ACIA status: bit 0 = reply byte waiting, bit 1 = TDRE | (control, ignored) |
 | 13H | link data (reply) | link data (request) |
+| 40H–45H | console picture chip (VRAM data, status) | VRAM address, data, control, scroll — see [CONSOLE.md](CONSOLE.md) |
+| 50H | controller buttons | — |
+| 51H | random byte | — |
 | FFH | sense switches A15–A8 | output LEDs |
 
 ## Memory map (src/main.asm)
 
 | address | use |
 |---|---|
-| 0000H–11A0H | interpreter code and tables (about 4.5 KB) |
-| 11A1H– | interpreter globals (`DS`) |
+| 0000H–1789H | interpreter code and tables (about 6 KB) |
+| 178AH– | interpreter globals (`DS`) |
 | 4000H–7EFFH | program text loaded from tape |
 | 8000H–907FH | variable table: 32 slots × (8-byte name + 124-byte object) |
-| 9100H–EEFFH | scratch heap, cleared at every statement |
+| 9100H–EAFFH | scratch heap, cleared at every statement |
+| EB00H–EEFFH | variable cache: text position → variable slot, cleared when new program text starts |
 | F000H–F2FFH | line, link, token, number and name buffers |
 | …–FFFFH | stack (SP starts at 0000H, so the first push lands at FFFEH) |
 
@@ -49,7 +55,8 @@
 | `string` | class `String` |
 | `classobj` | class `Class`; publishes the global class objects |
 | `database` | classes `Database` and `ResultSet`; the link command layer |
-| `vars` | variable table with value semantics |
+| `video` | game console: classes `Video` and `Pad`, `Number.random`; publishes the `Video` and `Pad` objects |
+| `vars` | variable table with value semantics, and the variable cache |
 | `lexer` | on-the-fly tokenizer |
 | `interp` | statements and recursive-descent expression evaluator |
 | `messages` | names and message text |

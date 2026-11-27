@@ -12,7 +12,11 @@ DB_CFLAGS := -DWITH_MYSQL $(shell $(MYSQL_CONFIG) --cflags)
 DB_LIBS   := $(shell $(MYSQL_CONFIG) --libs)
 endif
 
-EMU_SRC := emu/main.c emu/cpu8080.c emu/bus.c emu/sio2.c emu/tape.c emu/panel.c emu/dbbridge.c
+BOARD_SRC := emu/cpu8080.c emu/bus.c emu/sio2.c emu/tape.c emu/panel.c emu/dbbridge.c \
+             emu/terminal.c emu/vdp.c
+EMU_SRC   := emu/main.c $(BOARD_SRC)
+CONSOLE_SRC := emu/console_win32.c $(BOARD_SRC)
+CONSOLE_LIBS := -mwindows -lgdi32 -lwinmm -lcomdlg32 -lshell32
 ASM_SRC := $(wildcard src/*.asm)
 
 all: build/altair build/oscript.bin
@@ -45,7 +49,26 @@ db: all
 test: all
 	sh tests/run_tests.sh
 
-clean:
-	rm -rf build
+# Standalone executable: interpreter image embedded, C runtime linked statically.
+EXE := $(if $(filter Windows_NT,$(OS)),.exe,)
 
-.PHONY: all run repl panel db test clean
+build/rom_embed.h: build/oscript.bin tools/bin2h.py
+	$(PYTHON) tools/bin2h.py build/oscript.bin $@
+
+dist: build/rom_embed.h
+	mkdir -p output/scripts
+	$(CC) $(CFLAGS) -DEMBED_ROM -Ibuild $(DB_CFLAGS) -static -o output/objasm8$(EXE) $(EMU_SRC) $(DB_LIBS)
+	cp build/oscript.bin build/oscript.hex output/
+	cp scripts/*.os output/scripts/
+
+# The game console (Windows): picture chip in a window, controller, cartridges.
+console: build/rom_embed.h
+	mkdir -p output/games
+	$(CC) $(CFLAGS) -Ibuild $(DB_CFLAGS) -static -o output/objasm8-console$(EXE) $(CONSOLE_SRC) \
+	    $(DB_LIBS) $(CONSOLE_LIBS)
+	cp games/*.os output/games/
+
+clean:
+	rm -rf build output
+
+.PHONY: all run repl panel db test clean dist console

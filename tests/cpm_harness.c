@@ -11,7 +11,9 @@ void bus_out(uint8_t p, uint8_t v) { (void)p; (void)v; }
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     FILE *f = fopen(argv[1], "rb"); if (!f) { perror(argv[1]); return 2; }
-    if (!fread(mem + 0x100, 1, 0xFE00, f)) return 2; fclose(f);
+    size_t n = fread(mem + 0x100, 1, 0xFE00, f);
+    fclose(f);
+    if (!n) return 2;
     mem[0] = 0x76;                      /* warm boot -> HLT  */
     mem[5] = 0xC9;                      /* BDOS entry -> RET */
     cpu8080 c; memset(&c, 0, sizeof c); c.pc = 0x100; c.sp = 0xF000;

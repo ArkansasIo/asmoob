@@ -2,10 +2,11 @@
 
 An 8-bit, object-oriented scripting system for an **Altair 8800–style computer**:
 
-* **OScript**, an object-oriented scripting language, with its interpreter written in **Intel 8080 assembly**. The interpreter is split into 13 source modules.
+* **OScript**, an object-oriented scripting language, with its interpreter written in **Intel 8080 assembly**. The interpreter is split into 14 source modules.
 * An **Altair 8800 emulator** built from separate hardware components: the 8080 CPU, memory cards, the 88-2SIO serial card, a paper-tape reader, and a front panel with run, panel and trace modes.
 * A **MySQL database designed with object-oriented ideas**. The 8080 reaches it through a "modem" wired to the second serial port.
 * **asm8080**, a two-pass 8080 assembler that supports modules, written for this project.
+* The **ObjASM-8 Console**: the same machine packaged as an 8-bit game console, with a tile-and-sprite picture chip, a controller and OScript cartridges. See [docs/CONSOLE.md](docs/CONSOLE.md).
 
 ```
  ┌──────────────────────── emulated Altair 8800 (S-100 bus) ───────────────────────┐
@@ -25,7 +26,10 @@ make run                  # PROGRAM mode: loads scripts/basics.os from paper tap
 make repl                 # IMMEDIATE mode: sense switch A8 up, type statements
 make panel                # interactive front panel (examine / deposit / step / run)
 make test                 # regression tests
+make console              # Windows: output/objasm8-console.exe + games/
 ```
+
+On Windows with WinLibs/MinGW, use `mingw32-make CC=gcc PYTHON=python NOMYSQL=1 …`. Then `output\objasm8-console.exe output\games\starcatch.os` starts the demo game.
 
 The emulator is plain C99. The build finds a MySQL or MariaDB client library on its own (`mysql_config` / `mariadb_config`). Without one, `make NOMYSQL=1` builds an emulator whose database link answers with an error.
 
@@ -93,13 +97,15 @@ class descriptor:  name | parent | size | toString | add | arith | compare | tru
 
 ```
 src/        8080 modules: main bios math16 heap object number string classobj
-            database vars lexer interp messages
-emu/        emulator: cpu8080 bus sio2 tape panel dbbridge main (+ generated disasm_table.h)
-tools/      asm8080.py (assembler), gen_disasm.py
+            database video vars lexer interp messages
+emu/        emulator: cpu8080 bus sio2 tape terminal panel dbbridge vdp main
+            console_win32 (game console), font.h, generated disasm_table.h
+tools/      asm8080.py (assembler), gen_disasm.py, bin2h.py (embeds the ROM)
 sql/        schema.sql, 00_setup.sql, seed.sql
 scripts/    basics.os (language tour), library.os (MySQL demo)
+games/      console cartridges: starcatch.os (demo game), hello.os
 tests/      run_tests.sh, expected output, CP/M harness for CPU diagnostics
-docs/       LANGUAGE.md, HARDWARE.md
+docs/       LANGUAGE.md, HARDWARE.md, CONSOLE.md
 ```
 
 ## Verification
