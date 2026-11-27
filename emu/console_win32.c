@@ -6,6 +6,9 @@
  *   - a sound chip (apu.c): two square-wave channels and noise, via waveOut
  *   - a cartridge slot: an OScript game (.os) is the "cartridge"; a raw
  *     8080 image (.bin / .hex) replaces the built-in ROM
+ *   - a system board (ports 70H-77H) and a built-in home menu written in
+ *     OScript (system/shell.os): it lists the games in the games folder
+ *     next to the executable and boots them; the Home key returns to it
  *   - the serial terminal becomes an on-screen text layer, shown while the
  *     display is off, while a program waits for typed input, or after a halt
  *
@@ -25,6 +28,7 @@
 #include <string.h>
 #include "machine.h"
 #include "rom_embed.h"
+#include "shell_embed.h"                /* system/shell.os: the home menu */
 
 #define SCALE   3
 #define AUDIO_RATE  44100
@@ -34,7 +38,7 @@
 
 static cpu8080  cpu;
 static uint32_t fb[VDP_W * VDP_H];
-static char     cart_path[MAX_PATH];
+static char     cart_path[MAX_PATH * 2 + 16];
 static double   cpu_mhz = 60.0;
 static uint8_t  sense_switches;
 static HWND     hwnd;
@@ -133,6 +137,10 @@ static const char *base_name(const char *p) {
     return b;
 }
 
+/* What the console runs after a reset */
+enum { BOOT_HOME, BOOT_CART, BOOT_TERMINAL };
+static int boot_mode = BOOT_HOME;
+
 static void machine_reset(void) {
     memset(g_mem, 0, sizeof g_mem);
     tape_unmount();
@@ -143,26 +151,29 @@ static void machine_reset(void) {
     kq_head = kq_tail = 0;
     idle_polls = waiting_key = halt_noted = 0;
     g_sense = sense_switches;
+    memcpy(g_mem, embedded_rom, embedded_rom_len);
 
-    int ok = 1;
-    if (cart_path[0] && (has_ext(cart_path, ".bin") || has_ext(cart_path, ".hex"))) {
-        int n = has_ext(cart_path, ".hex") ? load_hex(cart_path) : load_binary(cart_path, 0);
-        if (n < 0) ok = 0;
-    } else {
-        memcpy(g_mem, embedded_rom, embedded_rom_len);
-        if (cart_path[0] && tape_mount(cart_path) < 0) ok = 0;
+    if (boot_mode == BOOT_CART) {
+        int ok;
+        if (has_ext(cart_path, ".bin") || has_ext(cart_path, ".hex")) {
+            memset(g_mem, 0, sizeof g_mem);
+            ok = (has_ext(cart_path, ".hex") ? load_hex(cart_path) : load_binary(cart_path, 0)) >= 0;
+            if (!ok) memcpy(g_mem, embedded_rom, embedded_rom_len);
+        } else {
+            ok = tape_mount(cart_path) >= 0;
+        }
+        if (!ok) {
+            term_puts("Cannot read cartridge:\r\n");
+            term_puts(base_name(cart_path));
+            term_puts("\r\n\r\n");
+            boot_mode = BOOT_TERMINAL;
+        }
+    } else if (boot_mode == BOOT_HOME) {
+        tape_mount_mem(shell_os, shell_os_len);
     }
-    if (!ok) {
-        term_puts("Cannot read cartridge:\r\n");
-        term_puts(base_name(cart_path));
-        term_puts("\r\n\r\n");
-        cart_path[0] = 0;
-        memcpy(g_mem, embedded_rom, embedded_rom_len);
-    }
-    if (!cart_path[0]) {
-        term_puts("No cartridge. Drop a .os game\r\n"
-                  "on this window or press Ctrl+O.\r\n"
-                  "Or type OScript below.\r\n");
+    if (boot_mode == BOOT_TERMINAL) {
+        term_puts("OScript terminal. Type statements;\r\n"
+                  "Home key: back to the menu.\r\n");
     }
     memset(&cpu, 0, sizeof cpu);
     cpu_reset(&cpu);
@@ -170,7 +181,89 @@ static void machine_reset(void) {
 
 static void insert_cartridge(const char *path) {
     snprintf(cart_path, sizeof cart_path, "%s", path ? path : "");
+    boot_mode = cart_path[0] ? BOOT_CART : BOOT_HOME;
     machine_reset();
+}
+
+static void go_home(void)     { boot_mode = BOOT_HOME; cart_path[0] = 0; machine_reset(); }
+static void go_terminal(void) { boot_mode = BOOT_TERMINAL; cart_path[0] = 0; machine_reset(); }
+
+/* --------------------------------------------------------- system board */
+#define MAX_GAMES 64
+static char     games_dir[MAX_PATH + 16];
+static char     game_file[MAX_GAMES][MAX_PATH];
+static int      game_count;
+static char     game_list[MAX_GAMES * 16 + 1];  /* "name\nname\n...\0" for port 71H */
+static int      list_pos;
+static uint32_t frame_count;
+static uint8_t  latch_hi;
+static int      pending, pending_game;           /* a boot asked for by the program */
+enum { PEND_NONE, PEND_BOOT, PEND_HOME, PEND_TERMINAL };
+
+static int name_cmp(const void *x, const void *y) { return _stricmp((const char *)x, (const char *)y); }
+
+static void scan_games(void) {
+    WIN32_FIND_DATAA fd;
+    char pattern[MAX_PATH + 32];
+    game_count = 0;
+    snprintf(pattern, sizeof pattern, "%s\\*.os", games_dir);
+    HANDLE h = FindFirstFileA(pattern, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && game_count < MAX_GAMES)
+                snprintf(game_file[game_count++], MAX_PATH, "%s", fd.cFileName);
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+    qsort(game_file, (size_t)game_count, MAX_PATH, name_cmp);
+    char *o = game_list;
+    for (int i = 0; i < game_count; i++) {
+        const char *n = game_file[i];
+        size_t len = strlen(n) - 3;                     /* without ".os" */
+        if (len > 12) len = 12;
+        for (size_t k = 0; k < len; k++) *o++ = n[k];
+        *o++ = '\n';
+    }
+    *o = 0;
+    list_pos = 0;
+}
+
+static uint8_t sys_in(uint8_t port) {
+    uint32_t secs = frame_count / 60;
+    switch (port) {
+    case PORT_SYS_LIST: return game_list[list_pos] ? (uint8_t)game_list[list_pos++] : 0;
+    case PORT_SYS_FLO:  latch_hi = (uint8_t)(frame_count >> 8); return (uint8_t)frame_count;
+    case PORT_SYS_SLO:  latch_hi = (uint8_t)(secs >> 8); return (uint8_t)secs;
+    case PORT_SYS_FHI:
+    case PORT_SYS_SHI:  return latch_hi;
+    default:            return 0;
+    }
+}
+
+static void sys_out(uint8_t port, uint8_t v) {
+    if (port == PORT_SYS_CMD) {
+        if (v == 1) scan_games();
+        else if (v == 2) pending = PEND_HOME;
+        else if (v == 3) pending = PEND_TERMINAL;
+    } else if (port == PORT_SYS_BOOT) {
+        pending = PEND_BOOT;
+        pending_game = v;
+    }
+    if (pending) g_cpu_idle = 1;                        /* stop the CPU this frame */
+}
+
+static const system_io system_board = { sys_in, sys_out };
+
+static void handle_pending(void) {
+    int what = pending;
+    pending = PEND_NONE;
+    if (what == PEND_HOME) go_home();
+    else if (what == PEND_TERMINAL) go_terminal();
+    else if (what == PEND_BOOT && pending_game < game_count) {
+        char path[MAX_PATH * 2 + 16];
+        snprintf(path, sizeof path, "%s\\%s", games_dir, game_file[pending_game]);
+        insert_cartridge(path);
+    }
 }
 
 static void open_dialog(void) {
@@ -401,15 +494,17 @@ static void run_frame(void) {
         cpu_load = 0;
     }
     vdp_end_frame();
+    frame_count++;
+    if (pending) handle_pending();
     audio_frame();
     apu_end_frame();
     compose_frame();
 }
 
 static void update_title(void) {
-    char t[MAX_PATH + 80];
+    char t[MAX_PATH * 2 + 128];
     snprintf(t, sizeof t, "ObjASM-8 Console - %s - CPU %d%% of %.0f MHz%s",
-             cart_path[0] ? base_name(cart_path) : "no cartridge",
+             boot_mode == BOOT_CART ? base_name(cart_path) : boot_mode == BOOT_HOME ? "home" : "terminal",
              (int)(cpu_load * 100 + 0.5), cpu_mhz, muted ? " - muted (F2)" : "");
     SetWindowTextA(hwnd, t);
 }
@@ -422,6 +517,7 @@ static LRESULT CALLBACK wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp == VK_F5) { machine_reset(); return 0; }
         if (wp == VK_F1) { show_terminal = !show_terminal; return 0; }
         if (wp == VK_F2) { muted = !muted; update_title(); return 0; }
+        if (wp == VK_HOME) { go_home(); return 0; }
         if (wp == 'O' && (GetKeyState(VK_CONTROL) & 0x8000)) { open_dialog(); return 0; }
         key_pad |= key_bit(wp);
         return 0;
@@ -477,14 +573,17 @@ static void parse_script(const char *s) {
 
 static void usage(void) {
     MessageBoxA(NULL,
-        "usage: objasm8-console [options] [cartridge.os | program.bin | program.hex]\n\n"
+        "usage: objasm8-console [options] [cartridge.os | program.bin | program.hex]\n"
+        "  (no cartridge: the system menu)\n\n"
+        "  --terminal      start in the OScript terminal\n"
         "  -c MHz          CPU clock (default 60)\n"
         "  -s byte         sense switches (hex)\n"
         "  --shot f.bmp N  run N frames, save the picture, exit\n"
         "  --input LIST    scripted controller for --shot: frame:buttons,...\n"
         "  --wav file.wav  with --shot: record the sound\n\n"
         "Keys: arrows = pad, X = A, Z = B, Enter = START, Tab = SELECT\n"
-        "F1 terminal, F2 sound on/off, F5 reset, Ctrl+O open cartridge, Esc quit",
+        "Home: system menu, F1 terminal, F2 sound on/off, F5 reset,\n"
+        "Ctrl+O open cartridge, Esc quit",
         "ObjASM-8 Console", MB_OK | MB_ICONINFORMATION);
     exit(2);
 }
@@ -502,6 +601,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(a, "--shot") && i + 2 < argc) {
             shot = argv[++i];
             shot_frames = atoi(argv[++i]);
+        } else if (!strcmp(a, "--terminal")) {
+            boot_mode = BOOT_TERMINAL;
         } else if (!strcmp(a, "--wav") && i + 1 < argc) {
             wav_out = fopen(argv[++i], "wb");
             if (wav_out) wav_header(wav_out, 0);
@@ -514,8 +615,18 @@ int main(int argc, char **argv) {
         }
     }
 
+    {                                   /* the games folder next to the program */
+        char exe[MAX_PATH];
+        GetModuleFileNameA(NULL, exe, sizeof exe);
+        char *slash = strrchr(exe, '\\');
+        if (slash) *slash = 0;
+        snprintf(games_dir, sizeof games_dir, "%s\\games", exe);
+    }
+    scan_games();
+    if (cart_path[0]) boot_mode = BOOT_CART;
     g_vdp_live = 1;
     g_console_io = &screen_terminal;
+    g_system_io = &system_board;
     machine_reset();
 
     if (shot) {                         /* headless: run, save, exit */

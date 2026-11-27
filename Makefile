@@ -55,6 +55,9 @@ EXE := $(if $(filter Windows_NT,$(OS)),.exe,)
 build/rom_embed.h: build/oscript.bin tools/bin2h.py
 	$(PYTHON) tools/bin2h.py build/oscript.bin $@
 
+build/shell_embed.h: system/shell.os tools/bin2h.py
+	$(PYTHON) tools/bin2h.py system/shell.os $@ shell_os
+
 dist: build/rom_embed.h
 	mkdir -p output/scripts
 	$(CC) $(CFLAGS) -DEMBED_ROM -Ibuild $(DB_CFLAGS) -static -o output/objasm8$(EXE) $(EMU_SRC) $(DB_LIBS)
@@ -62,7 +65,7 @@ dist: build/rom_embed.h
 	cp scripts/*.os output/scripts/
 
 # The game console (Windows): picture chip in a window, controller, cartridges.
-console: build/rom_embed.h
+console: build/rom_embed.h build/shell_embed.h
 	mkdir -p output/games
 	$(CC) $(CFLAGS) -Ibuild $(DB_CFLAGS) -static -o output/objasm8-console$(EXE) $(CONSOLE_SRC) \
 	    $(DB_LIBS) $(CONSOLE_LIBS)

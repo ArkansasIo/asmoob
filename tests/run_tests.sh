@@ -55,6 +55,11 @@ printf 'Sound.tone(0, 440, 10)\nSound.noise(5)\nprint "" + Sound.playing(0) + So
 out=$($ALT -q -t /tmp/oscript_snd.os $ROM | tail -4 | tr '\n' '|')
 check "console Sound API" "$out" "101|01|0|OK|"
 
+# system board: without a console there are no games and the clocks read 0
+printf 'let g = List.new(0, 4)\nprint "" + System.games(g) + g.length() + System.frames() + System.seconds() + " " + System.version()\nSystem.boot(0)\nSystem.home()\nprint "still here"\n' > /tmp/oscript_sys.os
+out=$($ALT -q -t /tmp/oscript_sys.os $ROM | tail -3 | tr '\n' '|')
+check "console System API (no console)" "$out" "0000 1.0|still here|OK|"
+
 if [ -f tests/cputests/TST8080.COM ]; then
   ${CC:-cc} -O2 -o build/cpm_harness tests/cpm_harness.c emu/cpu8080.c
   for t in TST8080 8080PRE CPUTEST; do

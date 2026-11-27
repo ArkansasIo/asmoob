@@ -13,7 +13,7 @@
 | `vdp.c` | game console picture chip, controller and random ports | see [CONSOLE.md](CONSOLE.md) |
 | `apu.c` | game console sound chip | 2 square waves + noise, timed in frames |
 | `main.c` | power-on, modes | RUN / PANEL / TRACE |
-| `console_win32.c` | the game console (Windows) | window, 60 Hz frame loop, controller, on-screen terminal, cartridges |
+| `console_win32.c` | the game console (Windows) | window, 60 Hz frame loop, controller, on-screen terminal, cartridges, system board, built-in menu |
 
 ## I/O ports
 
@@ -29,14 +29,15 @@
 | 50H | controller buttons | — |
 | 51H | random byte | — |
 | 60H–65H | sound chip: channels playing (65H) | channel, frequency, volume, length, stop — see [CONSOLE.md](CONSOLE.md) |
+| 70H–77H | system board: game list, frame and seconds clocks (0 without a console) | command, boot game n |
 | FFH | sense switches A15–A8 | output LEDs |
 
 ## Memory map (src/main.asm)
 
 | address | use |
 |---|---|
-| 0000H–24BCH | interpreter code and tables (about 9 KB) |
-| 24BDH– | interpreter globals (`DS`), including the function table and return buffer |
+| 0000H–2605H | interpreter code and tables (about 9.3 KB) |
+| 2606H– | interpreter globals (`DS`), including the function table and return buffer |
 | 4000H–7EFFH | program text loaded from tape |
 | 8000H–907FH | variable table: 32 slots × (8-byte name + 124-byte object) |
 | 9100H–AFFFH | scratch heap, cleared at every statement (down to the running function's floor) |
@@ -61,6 +62,7 @@
 | `database` | classes `Database` and `ResultSet`; the link command layer |
 | `video` | game console: classes `Video`, `Pad` and `Sound`, `Number.random`; publishes those three objects |
 | `list` | class `List` |
+| `system` | class `System`: the console's game list, booting and clocks |
 | `vars` | variable table with value semantics, and the variable cache |
 | `lexer` | on-the-fly tokenizer |
 | `interp` | statements, loops, functions and the recursive-descent expression evaluator |

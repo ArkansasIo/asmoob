@@ -26,6 +26,13 @@
 #define PORT_SND_VOL   0x63   /*             volume 0-15                      */
 #define PORT_SND_LEN   0x64   /*             length in frames, starts a note  */
 #define PORT_SND_STAT  0x65   /*             IN playing bits / OUT stop bits  */
+#define PORT_SYS_CMD   0x70   /* console system board: command                */
+#define PORT_SYS_LIST  0x71   /*             game list characters             */
+#define PORT_SYS_BOOT  0x72   /*             boot game n                      */
+#define PORT_SYS_FLO   0x74   /*             frame counter low / high         */
+#define PORT_SYS_FHI   0x75
+#define PORT_SYS_SLO   0x76   /*             seconds low / high               */
+#define PORT_SYS_SHI   0x77
 #define PORT_PANEL     0xFF   /* IN: sense switches  OUT: output LEDs */
 
 /* ACIA (MC6850) status bits used by the 88-2SIO */
@@ -56,6 +63,14 @@ typedef struct {
     void (*putc)(uint8_t ch);   /* show a character  */
 } console_io;
 extern const console_io *g_console_io;
+
+/* The game console's system board (ports 70H-77H): game list, booting,
+ * clocks.  Unset in the text-only machine, where those ports read 0. */
+typedef struct {
+    uint8_t (*in)(uint8_t port);
+    void    (*out)(uint8_t port, uint8_t v);
+} system_io;
+extern const system_io *g_system_io;
 
 /* ---- vdp.c : game console picture chip, controller, random port ---------- */
 #define VDP_W       256
@@ -97,6 +112,7 @@ void    apu_render(int16_t *out, int n, int rate); /* mono 16-bit samples  */
 
 /* ---- tape.c : paper tape reader ------------------------------------------ */
 int     tape_mount(const char *path);
+int     tape_mount_mem(const void *data, size_t len);   /* a built-in tape */
 uint8_t tape_status(void);
 uint8_t tape_read(void);
 void    tape_unmount(void);

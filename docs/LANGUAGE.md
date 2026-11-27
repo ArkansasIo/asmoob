@@ -82,10 +82,11 @@ Object
  ├── ResultSet   next()  get(col)  getInt(col)  close()
  ├── Video       cls()  tile()  text()  get()  sprite()  hide()  palette()  pattern()  scroll()  frame()  on()  off()
  ├── Pad         up()  down()  left()  right()  a()  b()  start()  select()  state()
- └── Sound       tone(ch, hz, frames [, vol])  noise(frames [, vol])  off([ch])  playing(ch)
+ ├── Sound       tone(ch, hz, frames [, vol])  noise(frames [, vol])  off([ch])  playing(ch)
+ └── System      games(list)  boot(n)  home()  terminal()  frames()  seconds()  version()
 ```
 
-`Video`, `Pad` and `Sound` are global objects for the game console's picture chip, controller and sound chip; [CONSOLE.md](CONSOLE.md) describes them. `List`, `Database` and `Object` are global class objects.
+`Video`, `Pad`, `Sound` and `System` are global objects for the game console's picture chip, controller, sound chip and system board; [CONSOLE.md](CONSOLE.md) describes them. `List`, `Database` and `Object` are global class objects.
 
 `Klass.new(args…)` makes an instance. If the class has an `init` method, the arguments go to it (a constructor); otherwise `new` takes no arguments.
 
@@ -168,7 +169,7 @@ Database errors (SQL errors, `SIGNAL`ed messages, permission errors) become OScr
 
 ## Limits
 
-* 32 global variables, of which 6 are taken by `List`, `Database`, `Object`, `Video`, `Pad` and `Sound`.
+* 32 global variables, of which 7 are taken by `List`, `Database`, `Object`, `Video`, `Pad`, `Sound` and `System`.
 * Only the first 8 characters of a name count.
 * 24 functions, 24 nested calls, 46 local variables across all running calls.
 * 8 arguments per call.

@@ -1,17 +1,30 @@
 # ObjASM-8 Console
 
-The ObjASM-8 Console is the same 8080 machine and OScript ROM packaged as an 8-bit home game console. It adds a picture chip with tiles and sprites, a sound chip, a controller port, and a cartridge slot. Games are OScript programs (`.os` files) that use three built-in objects: `Video`, `Pad` and `Sound`.
+The ObjASM-8 Console is the same 8080 machine and OScript ROM packaged as an 8-bit home game console. It adds a picture chip with tiles and sprites, a sound chip, a controller port, and a cartridge slot. Games are OScript programs (`.os` files) that use four built-in objects: `Video`, `Pad`, `Sound` and `System`. A system menu, itself written in OScript, starts when no cartridge is inserted.
 
 The console runs on Windows as `output/objasm8-console.exe`. It is a single file with nothing to install.
 
 ## Playing
 
 ```
-objasm8-console games\starcatch.os      run a cartridge
-objasm8-console                         no cartridge: an on-screen OScript prompt
+objasm8-console                         the system menu
+objasm8-console games\starcatch.os      run a cartridge directly
+objasm8-console --terminal              the OScript prompt
 ```
 
 You can also drag a `.os` file onto the window, or press **Ctrl+O** to choose one.
+
+## The system menu
+
+With no cartridge, the console runs its system menu. It plays a boot animation and jingle, then lists every `.os` file in the `games` folder next to `objasm8-console.exe`, sorted by name. Drop a new cartridge into that folder and it shows up the next time the menu starts.
+
+| Menu entry | What it does |
+|---|---|
+| a game | boots that cartridge |
+| TERMINAL | the OScript prompt: type statements and run them one line at a time |
+| SYSTEM INFO | the console's hardware, the number of games, the system version and the uptime |
+
+Use UP/DOWN to choose (hold to repeat) and A or START to pick; B leaves SYSTEM INFO. The **Home** key brings the menu back from any game or the terminal, and the bundled games also return to it when you press SELECT on their title screens. The menu is `system/shell.os`, built into the executable when the console is compiled.
 
 | Key | Controller |
 |---|---|
@@ -25,7 +38,8 @@ An Xbox-style (XInput) gamepad also works: the D-pad or left stick, A, B/X, Star
 
 | Key | Console |
 |---|---|
-| F5 | reset (restart the cartridge) |
+| Home | back to the system menu |
+| F5 | reset (restart the cartridge or menu) |
 | F1 | show or hide the text terminal over the game |
 | F2 | sound on or off |
 | Ctrl+O | insert a cartridge |
@@ -39,6 +53,7 @@ The title bar shows how much of each frame the game's CPU time uses. Above 100% 
 |---|---|
 | `-c MHz` | CPU clock, default 60 |
 | `-s byte` | sense switches (hex) |
+| `--terminal` | start in the OScript terminal instead of the system menu |
 | `--shot file.bmp N` | run N frames without a window, save the picture, print the terminal text, exit |
 | `--input LIST` | scripted controller for `--shot`, e.g. `50:08,56:00,70:80` means START at frame 50, release at 56, hold RIGHT from 70 (button bits in hex, see `Pad.state()`) |
 
@@ -60,6 +75,7 @@ The title bar shows how much of each frame the game's CPU time uses. Above 100% 
 | Sound | two square-wave channels (0, 1) and a noise channel (2); pitch in Hz, volume 0–15, note length in frames |
 | Random | a hardware random-number port |
 | Cartridge | an OScript program, read through the paper-tape reader at power-on |
+| System board | lists and boots the cartridges in the games folder; frame and seconds clocks |
 
 At power-on the tile memory already holds a font (tiles 32–127 are the ASCII characters) and 13 graphic tiles:
 
@@ -129,6 +145,20 @@ Pixel coordinates and sprite numbers use their low 8 bits.
 
 A new note on a channel replaces the one playing there. Some useful pitches are 262 (C), 330 (E), 392 (G), 440 (A), 523 (high C) and 880 (high A). Notes play on while the program continues, so `Sound.tone(0, 880, 4)` in a game loop costs one statement.
 
+### System
+
+| Call | Result |
+|---|---|
+| `System.games(list)` | pushes the names of the games in the games folder onto `list` (names are cut to 12 characters, and only as many as fit are pushed) and returns how many it pushed |
+| `System.boot(n)` | starts game n of that list, as if the cartridge were inserted |
+| `System.home()` | back to the system menu |
+| `System.terminal()` | the OScript terminal |
+| `System.frames()` | frames shown since power-on, counting 0–32767 and starting again |
+| `System.seconds()` | seconds since power-on |
+| `System.version()` | the system version, e.g. `"1.0"` |
+
+A game can call `System.home()` to offer a way back, for example on SELECT. On the text-only Altair there is no system board: `System.games()` finds nothing, the clocks read 0, and `boot`, `home` and `terminal` do nothing.
+
 ### Number.random
 
 `n.random()` returns a number from 0 to n − 1. For example, `6.random() + 1` is a die roll.
@@ -188,6 +218,11 @@ Programs written in 8080 assembly (load a `.bin` or `.hex` instead of a `.os`) c
 | 64H | OUT | sound: length in frames (0 = until stopped); writing it starts the note |
 | 65H | IN | sound: bit n = channel n is playing |
 | 65H | OUT | sound: stop the channels whose bits are 1 |
+| 70H | OUT | system: 1 = rescan the game list, 2 = go to the menu, 3 = open the terminal |
+| 71H | IN | system: next character of the game list (names end with 0AH, the list ends with 0) |
+| 72H | OUT | system: boot game n |
+| 74H, 75H | IN | system: frame counter, low byte first (reading the low byte latches the high byte) |
+| 76H, 77H | IN | system: seconds since power-on, low byte first |
 
 | VRAM address | Contents |
 |---|---|

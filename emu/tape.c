@@ -58,6 +58,19 @@ int tape_mount(const char *path) {
     return 0;
 }
 
+/* tape_mount_mem: a tape whose contents are already in memory (copied) */
+int tape_mount_mem(const void *data, size_t len) {
+    tape_unmount();
+    g_data = malloc(len ? len : 1);
+    if (!g_data) return -1;
+    memcpy(g_data, data, len);
+    g_len = len;
+    g_pos = 0;
+    g_file_mode = 1;
+    g_mounted = 1;
+    return 0;
+}
+
 /* Terminal mode: make sure a byte is in the lookahead slot (or EOF is known),
  * so polling the status port never consumes input. */
 static void term_fill(void) {

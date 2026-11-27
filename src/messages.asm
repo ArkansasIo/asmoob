@@ -14,6 +14,7 @@ N_VIDEO:    DB 'Video',0        ; also the global names of the two devices
 N_PAD:      DB 'Pad',0
 N_LIST:     DB 'List',0
 N_SOUND:    DB 'Sound',0
+N_SYSTEM:   DB 'System',0
 
 ; ---- global names published at power-on
 S_DATABASE: DB 'Database',0
@@ -77,6 +78,14 @@ S_TONE:      DB 'tone',0
 S_NOISE:     DB 'noise',0
 S_PLAYING:   DB 'playing',0
 M_NESTED:    DB '[...]',0
+S_GAMES:     DB 'games',0
+S_BOOT:      DB 'boot',0
+S_HOME:      DB 'home',0
+S_TERMINAL:  DB 'terminal',0
+S_FRAMES:    DB 'frames',0
+S_SECONDS:   DB 'seconds',0
+S_VERSION:   DB 'version',0
+M_SYSVER:    DB '1.0',0
 
 ; ---- console text
 M_BANNER:  DB 13,10,'ObjASM-8 OScript  (8080 / Altair 8800)',13,10,0
@@ -128,3 +137,4 @@ E_LEMPTY:   DB 'list is empty',0
 E_POOL:     DB 'out of list memory',0
 E_LSIZE:    DB 'bad list size',0
 E_CHANNEL:  DB 'sound channel must be 0, 1 or 2',0
+E_NOTLIST:  DB 'List expected',0

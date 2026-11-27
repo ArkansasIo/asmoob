@@ -2,11 +2,11 @@
 
 An 8-bit, object-oriented scripting system for an **Altair 8800–style computer**:
 
-* **OScript**, an object-oriented scripting language, with its interpreter written in **Intel 8080 assembly**. The interpreter is split into 15 source modules.
+* **OScript**, an object-oriented scripting language, with its interpreter written in **Intel 8080 assembly**. The interpreter is split into 16 source modules.
 * An **Altair 8800 emulator** built from separate hardware components: the 8080 CPU, memory cards, the 88-2SIO serial card, a paper-tape reader, and a front panel with run, panel and trace modes.
 * A **MySQL database designed with object-oriented ideas**. The 8080 reaches it through a "modem" wired to the second serial port.
 * **asm8080**, a two-pass 8080 assembler that supports modules, written for this project.
-* The **ObjASM-8 Console**: the same machine packaged as an 8-bit game console, with a tile-and-sprite picture chip, a sound chip, a controller and OScript cartridges. See [docs/CONSOLE.md](docs/CONSOLE.md).
+* The **ObjASM-8 Console**: the same machine packaged as an 8-bit game console, with a tile-and-sprite picture chip, a sound chip, a controller, OScript cartridges and a system menu that lists and boots them. See [docs/CONSOLE.md](docs/CONSOLE.md).
 
 ```
  ┌──────────────────────── emulated Altair 8800 (S-100 bus) ───────────────────────┐
@@ -29,7 +29,7 @@ make test                 # regression tests
 make console              # Windows: output/objasm8-console.exe + games/
 ```
 
-On Windows with WinLibs/MinGW, use `mingw32-make CC=gcc PYTHON=python NOMYSQL=1 …`. Then `output\objasm8-console.exe output\games\starcatch.os` starts the demo game.
+On Windows with WinLibs/MinGW, use `mingw32-make CC=gcc PYTHON=python NOMYSQL=1 …`. Then `output\objasm8-console.exe` starts the console's system menu, which lists the games in `output\games`.
 
 The emulator is plain C99. The build finds a MySQL or MariaDB client library on its own (`mysql_config` / `mariadb_config`). Without one, `make NOMYSQL=1` builds an emulator whose database link answers with an error.
 
@@ -109,13 +109,14 @@ class descriptor:  name | parent | size | toString | add | arith | compare | tru
 
 ```
 src/        8080 modules: main bios math16 heap object number string classobj
-            database video list vars lexer interp messages
+            database video list system vars lexer interp messages
 emu/        emulator: cpu8080 bus sio2 tape terminal panel dbbridge vdp main
             console_win32 (game console), font.h, generated disasm_table.h
 tools/      asm8080.py (assembler), gen_disasm.py, bin2h.py (embeds the ROM)
 sql/        schema.sql, 00_setup.sql, seed.sql
 scripts/    basics.os (language tour), library.os (MySQL demo)
 games/      console cartridges: starcatch.os, snake.os, hello.os
+system/     shell.os: the console's system menu, built into the executable
 tests/      run_tests.sh, expected output, CP/M harness for CPU diagnostics
 docs/       LANGUAGE.md, HARDWARE.md, CONSOLE.md
 ```

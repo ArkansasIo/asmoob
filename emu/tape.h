@@ -28,4 +28,7 @@ uint8_t tape_read(void);
 /* tape_unmount() - release the tape (file buffer or terminal) */
 void tape_unmount(void);
 
+/* tape_mount_mem() - mount a tape held in memory (the data is copied) */
+int tape_mount_mem(const void *data, size_t len);
+
 #endif /* TAPE_H */

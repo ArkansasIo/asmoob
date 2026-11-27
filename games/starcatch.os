@@ -2,6 +2,7 @@
 #
 # Catch the falling stars with your ship and dodge the rocks.
 #   LEFT / RIGHT  move the ship        START  begin a game
+#   SELECT on the title screen goes back to the system menu
 # Sound: a chime for each star, a crash when a rock hits.
 #
 # Sprites: 0 = ship, 1-3 = stars, 4-5 = rocks.  Built-in tiles used:
@@ -35,6 +36,9 @@ while 1
   Video.text(11, 23, "BEST " + best, 0)
   Video.sprite(0, 124, 208, 136, 0)
   while Pad.start() == 0
+    if Pad.select()
+      System.home()
+    end
     Video.frame()
   end
   while Pad.start()

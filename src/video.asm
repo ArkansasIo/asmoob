@@ -630,13 +630,16 @@ M_RANDOM:
 .zero:  LXI D,0
         JMP NUM_NEW
 
-; REG_DEVICES: publish the Video, Pad and Sound objects as global variables
+; REG_DEVICES: publish the Video, Pad, Sound and System objects as global variables
 REG_DEVICES:
         LXI H,N_VIDEO
         LXI D,VIDEO_CLASS
         CALL .one
         LXI H,N_SOUND
         LXI D,SOUND_CLASS
+        CALL .one
+        LXI H,N_SYSTEM
+        LXI D,SYSTEM_CLASS
         CALL .one
         LXI H,N_PAD
         LXI D,PAD_CLASS

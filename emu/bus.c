@@ -9,6 +9,7 @@ uint16_t g_protect_lo, g_protect_hi;
 int      g_protect_on;
 uint8_t  g_sense;
 uint8_t  g_leds;
+const system_io *g_system_io;
 
 uint8_t bus_read(uint16_t a) {
     if ((unsigned)a >= g_mem_kb * 1024u) return 0xFF;   /* empty card slot floats high */
@@ -33,6 +34,9 @@ uint8_t bus_in(uint8_t port) {
     case PORT_VDP_DATA: case PORT_VDP_CTRL: case PORT_PAD: case PORT_RNG:
                          return vdp_in(port);
     case PORT_SND_STAT:  return apu_in(port);
+    case PORT_SYS_CMD: case PORT_SYS_LIST: case PORT_SYS_BOOT:
+    case PORT_SYS_FLO: case PORT_SYS_FHI: case PORT_SYS_SLO: case PORT_SYS_SHI:
+                         return g_system_io ? g_system_io->in(port) : 0;
     default:             return 0xFF;                  /* no card answers */
     }
 }
@@ -48,6 +52,9 @@ void bus_out(uint8_t port, uint8_t v) {
     case PORT_SND_SEL: case PORT_SND_FLO: case PORT_SND_FHI:
     case PORT_SND_VOL: case PORT_SND_LEN: case PORT_SND_STAT:
                          apu_out(port, v); break;
+    case PORT_SYS_CMD: case PORT_SYS_BOOT:
+                         if (g_system_io) g_system_io->out(port, v);
+                         break;
     default: break;                                     /* control ports ignored */
     }
 }

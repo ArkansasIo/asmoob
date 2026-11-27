@@ -2,6 +2,7 @@
 #
 # Steer the snake to the gems; each one makes it longer and faster.
 # Don't hit the walls or yourself.     ARROWS steer, START begins.
+# SELECT on the title screen goes back to the system menu.
 #
 # Shows off functions (def), a List used as a ring buffer for the body,
 # for loops, elif and break.  Cells are numbered y * 32 + x.
@@ -28,6 +29,9 @@ end
 
 def wait_start()
   while Pad.start() == 0
+    if Pad.select()
+      System.home()
+    end
     Video.frame()
   end
   while Pad.start()

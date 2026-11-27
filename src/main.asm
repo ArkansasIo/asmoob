@@ -106,6 +106,7 @@ REPL_LOOP:
         INCLUDE "database.asm"
         INCLUDE "video.asm"
         INCLUDE "list.asm"
+        INCLUDE "system.asm"
         INCLUDE "vars.asm"
         INCLUDE "lexer.asm"
         INCLUDE "interp.asm"
@@ -132,6 +133,8 @@ FUNCNT:   DS 1
 FUNTAB:   DS NFUNCS*FNSIZE
 LPTOP:    DS 2                  ; next free byte of LISTPOOL
 STRBUF:   DS MAXSTR+8           ; List.toString() text
+SYSLST:   DS 2                  ; System.games(): the list being filled
+SYSN:     DS 2
 PROGBASE: DS 2                  ; start of the text being run
 TXTPTR:   DS 2                  ; lexer read position
 TOKSTART: DS 2                  ; where the current token began
